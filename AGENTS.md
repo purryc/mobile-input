@@ -1,3 +1,9 @@
+# Desktop poster editing prototype
+
+- Work in codex/xiaoyi-poster-editor from 877674d. Enter the editor through a poster request sent from Xiaoyi Home. Keep conversation collapsed on entry.
+- Keep the poster feature under apps/web/src/poster and original design assets under apps/web/public/assets/xiaoyi-work/poster. Keep the local foreground service in scripts. Verify capture and dictation separately from browser fixtures. Put QA in artifacts/workbuddy-demo/poster.
+- Preserve other outputs and product callers. Keep changes local.
+
 # Xiaoyi shared-controls adoption
 
 - Consume the exact 1.7.1 library archive built at 6c5ac88. Open an explicitly invoked camera chip in Photo or Document Scan mode, adopt only confirmed material and keep its removable filename in the originating draft. Passive previews must wait for user interaction. Keep the workspace adapter for screen capture.

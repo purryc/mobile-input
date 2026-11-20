@@ -30,6 +30,7 @@ export interface DemoCapture {
   confirmed: boolean;
 }
 export interface DemoRequest {
+  originalText?: string;
   controls?: DemoControlBinding[];
   captures?: DemoCapture[];
   id: string;
@@ -167,6 +168,7 @@ export function snapshotDemoRequest(draft: DemoDraft): DemoRequest {
   return structuredClone({
     id: crypto.randomUUID(),
     at: Date.now(),
+    originalText: draft.text,
     text: projectControlValues(draft, projected) + controlRequestSuffix(draft),
     controls: draft.controls || [],
     captures: (draft.captures || []).filter((c) => c.confirmed),

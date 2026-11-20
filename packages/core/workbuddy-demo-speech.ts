@@ -21,6 +21,7 @@ export interface RecognitionEngine {
 export type SpeechPhase = "idle" | "starting" | "listening" | "stopping";
 export interface SpeechSink {
   text: (text: string) => void;
+  finalized?: (text: string) => void;
   phase: (phase: SpeechPhase) => void;
   error: (message: string) => void;
 }
@@ -83,6 +84,7 @@ export class BrowserDictation {
     engine.onstart = () => {
       if (valid()) this.sink.phase(this.wanted ? "listening" : "stopping");
     };
+    let delivered = 0;
     engine.onresult = (event) => {
       if (!valid()) return;
       // Results are cumulative within one engine run; interim entries can shrink or change.
@@ -92,6 +94,10 @@ export class BrowserDictation {
       ).join(this.language.startsWith("en") ? " " : "");
       if (this.segment.trim()) this.heard = true;
       this.sink.text(this.prefix + this.segment);
+      while (delivered < event.results.length && event.results[delivered].isFinal) {
+        const result = event.results[delivered++];
+        if (result[0]?.transcript) this.sink.finalized?.(result[0].transcript);
+      }
     };
     engine.onerror = (event) => {
       if (!valid()) return;

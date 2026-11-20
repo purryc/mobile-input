@@ -123,7 +123,7 @@ export function XiaoyiSidebar({
                   }
                 >
                   <span>
-                    {(d.text.trim() || d.requests[0]?.text?.trim() || "").slice(
+                    {d.requests[0]?.artifacts?.find(a => a.poster)?.title || (d.text.trim() || d.requests[0]?.text?.trim() || "").slice(
                       0,
                       24,
                     ) || uiText("新建任务")}

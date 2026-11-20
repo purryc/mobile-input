@@ -16,6 +16,10 @@ const pkg = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
 const controlsDependency = pkg.dependencies["@mobile-input/controls"];
 const bundledControls = controlsDependency.startsWith("file:") ? [controlsDependency.slice(5)] : [];
 const roots = [
+  "scripts/poster-subjects.swift",
+  "packages/core/workbuddy-poster.test.ts",
+  "tests/workbuddy-poster.spec.ts",
+  "tests/fixtures/poster/product.jpg",
   "scripts/demo-input-controls.ts",
   "packages/core/workbuddy-demo-controls.test.ts",
   "tests/workbuddy-demo-controls.spec.ts",

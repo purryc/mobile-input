@@ -1,3 +1,5 @@
+import {isFoldPoster} from "../../../packages/core/workbuddy-poster";
+import {generatePoster} from "./poster/template";
 import type { DemoRequest } from "../../../packages/core/workbuddy-demo-state";
 import type {
   DemoGenerationEvent,
@@ -28,6 +30,15 @@ export async function runDemoGeneration(
     24 * 1024 * 1024
   )
     throw Error("总材料超过 24 MB，请减少后重试");
+  const original = request.originalText ?? request.text;
+  if (isFoldPoster(original)) {
+    onEvent({stage: "正在排版海报"});
+    const artifact = await generatePoster(original, signal);
+    signal.throwIfAborted();
+    onEvent({artifact});
+    onEvent({done:true});
+    return;
+  }
   const sources = await Promise.all(
     request.materials.map(async (m) => ({
       asset: {

@@ -1,3 +1,4 @@
+import {posterSubjects} from "./poster-subject-service.js";
 import { polishDemo, validateDemoPolish, type DemoPolishInput } from "../packages/core/workbuddy-demo-polish.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile, unlink } from "node:fs/promises";
@@ -304,6 +305,9 @@ export function workbuddyDemoMiddleware(
       throw Error("只允许当前演示页面同源访问");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
+    if (!hosted && req.method === "POST" && path === "/api/workbuddy-demo/poster-subjects") {
+      return posterSubjects(req, res);
+    }
     if (req.method === "GET" && path === "/api/workbuddy-demo/status") {
       res.setHeader("Content-Type", "application/json");
       res.end(

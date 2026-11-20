@@ -1,3 +1,4 @@
+import { PosterEditor } from "./poster/PosterEditor";
 import { X } from "lucide-react";
 import {
   WidgetProvider,
@@ -86,15 +87,18 @@ export function WorkbuddyDemoApp() {
   const composer = <WorkbuddyDemoComposer model={{ ...model, draft, state }} />;
   const latestRequest = draft.requests[0];
 
+  const artifact = latestRequest?.artifacts?.find((a) => a.poster);
+  const poster = artifact?.poster;
+
   return (
     <WidgetProvider language={language} translate={uiText} assetBase="./input-controls">
       <XiaoyiWorkShell
-        collapsed={collapsed}
+        collapsed={poster ? false : collapsed}
         sidebar={
           <XiaoyiSidebar
             state={state}
             draft={draft}
-            collapsed={collapsed}
+            collapsed={poster ? false : collapsed}
             setCollapsed={setCollapsed}
             searchOpen={searchOpen}
             setSearchOpen={setSearchOpen}
@@ -241,7 +245,26 @@ export function WorkbuddyDemoApp() {
           </>
         }
       >
-        {latestRequest ? (
+        {poster && artifact ? (
+          <PosterEditor
+            key={artifact.id}
+            poster={poster}
+            change={(modify) => update(draft.id, (d) => ({
+              ...d,
+              requests: d.requests.map((request) => request.id === latestRequest.id
+                ? {
+                    ...request,
+                    artifacts: request.artifacts?.map((item) =>
+                      item.id === artifact.id && item.poster
+                        ? { ...item, poster: modify(item.poster) }
+                        : item
+                    ),
+                  }
+                : request
+              ),
+            }))}
+          />
+        ) : latestRequest ? (
           <DemoTaskView
             key={draft.id}
             draft={draft}
