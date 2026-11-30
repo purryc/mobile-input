@@ -54,6 +54,35 @@ try {
     import assert from 'node:assert/strict';
     const api = await import('@mobile-input/controls');
     assert.equal(api.controlKinds.length, 13);
+    const {createElement} = await import('react');
+    const {renderToStaticMarkup} = await import('react-dom/server');
+    const props = {owner:'draft', language:'en', onEvent() {},
+      binding:{id:'format', kind:'formats', origin:'manual', value:['html']}};
+    const markup = renderToStaticMarkup(createElement(api.FormatsWidget, props));
+    assert.match(markup, /<button[^>]*aria-label="Web page"[^>]*aria-pressed="true"/);
+    assert.match(markup, /aria-label="Native app"/);
+    const custom = {...api.formatsDefinition, options:[{id:'txt', zh:'文本', en:'Text'}]};
+    const overridden = renderToStaticMarkup(createElement(api.FormatsWidget, {...props,definition:custom}));
+    assert.match(overridden, /aria-label="Text"/);
+    assert.doesNotMatch(overridden, /aria-label="Native app"/);
+    assert.ok(api.skillsDefinition.options.some(option => option.id === 'native-app-development'));
+    assert.equal(api.expertsDefinition.options.length, 11);
+    assert.equal(api.skillsDefinition.options.length, 26);
+    const {readFileSync} = await import('node:fs');
+    for (const [kind,definition] of [['expert',api.expertsDefinition],['skills',api.skillsDefinition]]) {
+      for (const option of definition.options) {
+        const art=api.controlOptionArtwork(kind,option.id);
+        assert.ok(art, kind+':'+option.id);
+        const bytes=readFileSync('public/input-controls/'+art);
+        if(art.endsWith('.png')) assert.equal(bytes.readUint32BE(0),0x89504e47);
+        else assert.match(bytes.toString(), /<svg[^>]+viewBox=/);
+      }
+    }
+    assert.ok(readFileSync('public/input-controls/assets/xiaoyi-work/lucide-LICENSE.txt').length>0);
+
+    const expertProps = {...props, binding:{...props.binding, kind:'expert', value:['software-engineer']}};
+    assert.match(renderToStaticMarkup(createElement(api.ExpertWidget,expertProps)), /aria-label="Senior software engineer"[^>]*aria-pressed="true"/);
+    assert.doesNotMatch(renderToStaticMarkup(createElement(api.ExpertWidget,{...expertProps,definition:{...api.expertsDefinition,options:[]}})), /Senior software engineer/);
     assert.equal(typeof api.InlineChip, 'function');
     for (const name of ${JSON.stringify(widgets)}) {
       const entry = await import('@mobile-input/controls/' + name + '-widget');

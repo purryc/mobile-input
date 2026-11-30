@@ -28,7 +28,7 @@ Download the `.tgz` from the top of the compact gallery. Put it in the root
 of your React 19 app and use its filename in the install command:
 
 ```sh
-npm install ./mobile-input-controls-1.8.3.tgz
+npm install ./mobile-input-controls-1.8.4.tgz
 npx --no-install input-controls-assets ./public/input-controls
 ```
 
@@ -121,7 +121,7 @@ Each entry has exported typed Props; the barrel is `src/index.ts`. You can impor
 | Output formats | `src/formats-widget.tsx` | choice contract, host-available formats only |
 | Screenshot / recording | `src/capture-widget.tsx` | capture contract and injected adapter |
 
-`ChoiceEvent` is `{type:'change'|'close'|'remove', owner, id, value?}`. Hosts validate both owner and binding ID before applying changes. A change callback contains the complete proposed selection, not a delta. `close` means the panel's Done action; it is never task submission. The root panel's close callback can preserve pending values. `ChoiceDefinition.options` is provided by the host; fixture experts, skills, and connectors do not install, authorize, connect, or execute services. `formats` is a preference picker, not an exporter.
+`ChoiceEvent` is `{type:'change'|'close'|'remove', owner, id, value?}`. Hosts validate both owner and binding ID before applying changes. A change callback contains the complete proposed selection, not a delta. `close` means the panel's Done action; it is never task submission. The root panel's close callback can preserve pending values. `ExpertWidget`, `FormatsWidget` and `SkillsWidget` use the packaged `expertsDefinition`, `formatsDefinition` and `skillsDefinition` presets by default. Pass a custom `definition` to override the options. Saved `html` values display as Web page. The `native-app` output and `native-app-development` skill are independent selections. Hosts can supply their own options; fixture experts, skills, and connectors do not install, authorize, connect, or execute services. `formats` is a preference picker, not an exporter.
 
 ## Chips and composition
 
@@ -211,3 +211,25 @@ FontWidget defaults to ten named Windows families. Selection returns the CSS fam
 The local optical review is available at /optical-review.html in the package dev server. Run `npm run prepare:lumina -- "/path/to/reference.zip"` in the package directory once to build its independent reference iframe. The public chip defaults to 32 px; pass `size="specimen"` for the 38 px board or `surfaceContext="artifact"` on colored artwork.
 
 Compact examples open with a snapshot of the current control. Reset restores that snapshot, including material identity. Confirm applies the widget’s existing completion action. For a custom material host, supply `onReset` and `canReset` alongside its adoption callback. The separate selected reference-file sample is backed by a local PDF.
+
+## Artifact capability examples
+
+Each artifact has one example expert and one example skill. Related artifacts reuse a capability. The bilingual mapping lives in `example/artifact-capabilities.ts` (installed archive: `examples/artifact-capabilities.ts`); it does not automatically select capabilities when an output changes. These are demo presets, not installed or connected execution services. Optional `ControlOption.keywords` provides search aliases without changing visible labels.
+
+| Artifact | Expert ID | Skill ID |
+| --- | --- | --- |
+| 文档报告 / Documents and reports | `writer` | `document-skills` |
+| 表格数据 / Tabular data | `data-analyst` | `data` |
+| PPT / Presentations | `ppt` | `ppt-implement` |
+| 图表看板 / Charts and dashboards | `data-analyst` | `data` |
+| 海报图片 / Posters and images | `graphic-designer` | `image-generation-editing` |
+| 网站 / Websites | `software-engineer` | `frontend-development` |
+| 原生 App / Native apps | `software-engineer` | `native-app-development` |
+| 微信小程序 / WeChat mini programs | `software-engineer` | `wechat-miniapp` |
+| 流程图与原型 / Flowcharts and prototypes | `interaction-designer` | `prototype-design` |
+| 代码脚本 / Code and scripts | `software-engineer` | `code-development` |
+| 音视频脚本与策划 / Audio/video scripts and planning | `script-planner` | `media-script-planning` |
+
+Audio/video planning covers scripts, storyboards and shoot plans only. Native app selection records an output requirement; it does not build or validate an installable binary.
+
+Preset artwork is resolved by stable `kind:id` in both choice panels and chips. Custom definitions that reuse a preset ID also reuse its artwork; use a distinct host ID for an unrelated role. Unknown IDs retain their category icon.

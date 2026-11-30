@@ -4,7 +4,7 @@ import {WidgetProvider, WidgetSurface, type WidgetEnvironment} from '@mobile-inp
 import '@mobile-input/controls/desktop.css';
 
 export function SkillsExample({definition, environment, onDone}: {
-  definition: SkillsWidgetProps['definition'];
+  definition?: SkillsWidgetProps['definition'];
   environment: WidgetEnvironment;
   onDone: (selected: string[]) => void;
 }) {

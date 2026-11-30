@@ -11,6 +11,12 @@
 - Exactly 13 widget kinds. No text polishing code, demo API, storage, bridge, model or task execution.
 - The host owns values, adoption, owner identity, persistence and Send. Capture only on explicit action; stop all streams on close/unmount.
 
+## Expert, output and skill presets
+- Every packaged expert and skill has locally bundled artwork, resolved by stable ID and shared by choices and chips. Record WorkBuddy source URLs or local icon authorship in public/ASSET-SOURCES.md. Preserve category fallbacks for host-defined choices; no runtime remote image dependency.
+- Keep reusable expert, format and skill choices in src/. The gallery and the React examples use the same defaults. Preserve html for Web page and keep native-app output independent of the native-app-development skill.
+
+- Local 1.8.4-preview.2 adds five experts and five skills for nine artifact families. Preserve existing IDs and custom definitions. Artifact-to-capability mappings are example configuration only; output selection never installs or automatically selects capabilities. Dataset alignment edits only the affected output definitions/cases, retaining 490 cases and spoken-language quotas. No deployment in this review.
+
 ## Compact showcase
 - example/compact-library.tsx and compact-library.css provide a single page of 13 independent live cards and shared panel coordination; intent-spec.json is a derived snapshot, not a new editable design authority.
 - scripts/extract-intent-spec.py reproduces the snapshot from the final export path supplied as an argument. Preserve all 325 examples and support markers.
@@ -62,3 +68,6 @@
 ## File rows and inline Chip geometry
 - Show the selected document list only inside its widget. The full row opens a preview, with an independent trailing remove button. A closed file Chip shows its bound name, additional count and remove action.
 - Use the 1.7.0 inline metrics: 18 px leading icons and swatches, 14 px recommendation stars, 15/22 px labels, 6 px gaps and 8 px outer horizontal padding inside the 32 px surface.
+
+## Release 1.8.4 · 2026-11-30
+- User authorizes GitHub main, the existing Component List Vercel production project and source/npm archives in root Google Drive TEMP. Prepare the release from current origin/main, overlay only this reviewed library and its contract, preserve unrelated prototype and local changes. Stage deploy output and archives under the existing lite QA/release area. No npm registry publication.

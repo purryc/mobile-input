@@ -101,6 +101,7 @@ export function packLibrary({
 
     mkdirSync(join(stage, 'examples'), {recursive: true});
     cpSync(join(sourceDirectory, 'example/react-integration.tsx'), join(stage, 'examples/react-integration.tsx'));
+    cpSync(join(sourceDirectory, 'example/artifact-capabilities.ts'), join(stage, 'examples/artifact-capabilities.ts'));
     cpSync(join(sourceDirectory, 'example/integration'), join(stage, 'examples/widgets'), {recursive: true});
 
     mkdirSync(destination, {recursive: true});

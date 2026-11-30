@@ -4,7 +4,7 @@ import {WidgetProvider, WidgetSurface, type WidgetEnvironment} from '@mobile-inp
 import '@mobile-input/controls/desktop.css';
 
 export function FormatsExample({definition, environment, onDone}: {
-  definition: FormatsWidgetProps['definition'];
+  definition?: FormatsWidgetProps['definition'];
   environment: WidgetEnvironment;
   onDone: (selected: string[]) => void;
 }) {

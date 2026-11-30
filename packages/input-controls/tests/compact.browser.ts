@@ -584,3 +584,60 @@ test('each standalone footer is labelled and format reset restores the opening s
   await expect(word).toHaveAttribute('aria-pressed','false');
   await expect(view.getByRole('button',{name:'PDF',exact:true})).toHaveAttribute('aria-pressed','true');
 });
+
+for (const width of [1440, 390]) {
+  for (const en of [false, true]) {
+    test('web and app choices stay independent at ' + width + (en ? ' in English' : ' in Chinese'), async ({page}) => {
+      await page.setViewportSize({width, height: 900});
+      await page.goto('/compact.html');
+      if (en) await page.getByRole('button', {name: 'EN', exact: true}).click();
+      const web = en ? 'Web page' : '网页';
+      const app = en ? 'Native app' : '原生应用';
+      const skill = en ? 'Native app development' : '原生应用开发';
+      const scene = page.locator('.lite-sentence-example');
+      const skillChip = scene.locator('.lite-capabilities [data-kind="skills"]');
+      const formatChip = scene.locator('[data-kind="formats"]');
+      const popup = panel(page);
+
+      for (const entry of ['inline', 'chip']) {
+        if (entry === 'chip') await formatChip.click();
+        const picker = entry === 'chip' ? popup : card(page, 'formats').locator('.lite-inline-panel');
+        const labels = picker.locator('.ic-demo-choice-title');
+        await expect(labels).toHaveText(['Word','Excel','PPT','PDF','Markdown','CSV',web,app]);
+        const webOption = picker.getByRole('button', {name: web, exact: true});
+        const appOption = picker.getByRole('button', {name: app, exact: true});
+        await webOption.click();
+        await appOption.click();
+        await expect(webOption).toHaveAttribute('aria-pressed','true');
+        await expect(appOption).toHaveAttribute('aria-pressed','true');
+        const box = await appOption.boundingBox();
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+        if (entry === 'inline') {
+          await picker.locator('.ic-footer-reset').click();
+          await expect(webOption).toHaveAttribute('aria-pressed','false');
+          await expect(appOption).toHaveAttribute('aria-pressed','false');
+        } else {
+          await picker.locator('.ic-footer-confirm').click();
+          await expect(formatChip).toContainText(web + ' / ' + app);
+        }
+      }
+      for (const entry of ['inline', 'chip']) {
+        if (entry === 'chip') await skillChip.click();
+        const picker = entry === 'chip' ? popup : card(page, 'skills').locator('.lite-inline-panel');
+        for (const query of ['原生应用', 'App']) {
+          await picker.getByRole('textbox').fill(query);
+          await expect(picker.getByRole('button', {name: skill, exact: true})).toBeVisible();
+        }
+        await picker.getByRole('button', {name: skill, exact: true}).click();
+        if (entry === 'inline') {
+          await picker.locator('.ic-footer-reset').click();
+          await expect(picker.getByRole('button', {name: skill, exact: true})).toHaveAttribute('aria-pressed','false');
+        } else {
+          await picker.locator('.ic-footer-confirm').click();
+          await expect(skillChip).toContainText(skill);
+          await expect(formatChip).toContainText(web + ' / ' + app);
+        }
+      }
+    });
+  }
+}

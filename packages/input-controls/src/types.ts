@@ -27,6 +27,8 @@ export interface ControlOption {
   en: string;
   detail?: string;
   detailEn?: string;
+  /** Search aliases; never displayed as capability claims. */
+  keywords?: string[];
   color?: string;
   swatches?: string[];
 }

@@ -1,8 +1,11 @@
-import { ChoiceWidget } from "./choice-widget";
-import type { ComponentProps } from "react";
-export type SkillsWidgetProps = ComponentProps<typeof ChoiceWidget>;
-export function SkillsWidget(props: SkillsWidgetProps) {
-  return (
-    <ChoiceWidget {...props} binding={{ ...props.binding, kind: "skills" }} />
-  );
+import {ChoiceWidget, type ChoiceWidgetProps} from './choice-widget';
+import {skillsDefinition} from './choice-presets';
+
+export {skillsDefinition} from './choice-presets';
+export type SkillsWidgetProps = Omit<ChoiceWidgetProps, 'definition'> & {
+  definition?: ChoiceWidgetProps['definition'];
+};
+
+export function SkillsWidget({definition = skillsDefinition, ...props}: SkillsWidgetProps) {
+  return <ChoiceWidget {...props} definition={definition} binding={{...props.binding, kind: 'skills'}}/>;
 }

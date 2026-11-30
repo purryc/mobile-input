@@ -4,7 +4,7 @@ import {WidgetProvider, WidgetSurface, type WidgetEnvironment} from '@mobile-inp
 import '@mobile-input/controls/desktop.css';
 
 export function ExpertExample({definition, environment, onDone}: {
-  definition: ExpertWidgetProps['definition'];
+  definition?: ExpertWidgetProps['definition'];
   environment: WidgetEnvironment;
   onDone: (selected: string[]) => void;
 }) {

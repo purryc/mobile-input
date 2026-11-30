@@ -1,8 +1,11 @@
-import { ChoiceWidget } from "./choice-widget";
-import type { ComponentProps } from "react";
-export type FormatsWidgetProps = ComponentProps<typeof ChoiceWidget>;
-export function FormatsWidget(props: FormatsWidgetProps) {
-  return (
-    <ChoiceWidget {...props} binding={{ ...props.binding, kind: "formats" }} />
-  );
+import {ChoiceWidget, type ChoiceWidgetProps} from './choice-widget';
+import {formatsDefinition} from './choice-presets';
+
+export {formatsDefinition} from './choice-presets';
+export type FormatsWidgetProps = Omit<ChoiceWidgetProps, 'definition'> & {
+  definition?: ChoiceWidgetProps['definition'];
+};
+
+export function FormatsWidget({definition = formatsDefinition, ...props}: FormatsWidgetProps) {
+  return <ChoiceWidget {...props} definition={definition} binding={{...props.binding, kind: 'formats'}}/>;
 }

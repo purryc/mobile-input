@@ -52,6 +52,17 @@ const optionArtwork: Record<string, string> = {
   "expert:finance": "expert-research",
   "expert:procurement": "expert-senior",
   "expert:delivery": "expert-fullstack",
+  "expert:data-analyst": "expert-data-analyst",
+  "expert:graphic-designer": "expert-graphic-designer",
+  "expert:software-engineer": "expert-software-engineer",
+  "expert:interaction-designer": "expert-interaction-designer",
+  "expert:script-planner": "expert-script-planner",
+  "skills:image-generation-editing": "skill-image.svg",
+  "skills:frontend-development": "skill-frontend.svg",
+  "skills:prototype-design": "skill-prototype.svg",
+  "skills:code-development": "skill-code.svg",
+  "skills:media-script-planning": "skill-script.svg",
+  "skills:native-app-development": "skill-native-app.svg",
   "skills:data": "skill-excel",
   "skills:deep-research": "skill-web",
   "skills:ppt-implement": "skill-ppt",
@@ -83,7 +94,7 @@ export function controlOptionArtwork(
 ): string | undefined {
   const artwork = optionArtwork[kind + ":" + id];
   return artwork
-    ? "./assets/xiaoyi-work/design-" + artwork + ".png"
+    ? "./assets/xiaoyi-work/design-" + artwork + (artwork.endsWith(".svg") ? "" : ".png")
     : undefined;
 }
 export function ControlIcon({
@@ -132,7 +143,7 @@ export function ChoiceWidget({
   const emptyDocument = binding.kind === "document" && !d.options.length && !materials.length;
   useEffect(() => { if (emptyDocument) setQuery(""); }, [emptyDocument]);
   const options = d.options.filter((o) =>
-    (o.zh + " " + o.en).toLowerCase().includes(query.toLowerCase()),
+    [o.zh, o.en, ...(o.keywords ?? [])].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
   );
   const matchingMaterials = binding.kind === "document"
     ? materials.filter((material) => material.name.toLowerCase().includes(query.toLowerCase()))
