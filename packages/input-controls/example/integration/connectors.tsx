@@ -4,7 +4,7 @@ import {WidgetProvider, WidgetSurface, type WidgetEnvironment} from '@mobile-inp
 import '@mobile-input/controls/desktop.css';
 
 export function ConnectorsExample({definition, environment, onDone}: {
-  definition: ConnectorsWidgetProps['definition'];
+  definition?: ConnectorsWidgetProps['definition'];
   environment: WidgetEnvironment;
   onDone: (selected: string[]) => void;
 }) {

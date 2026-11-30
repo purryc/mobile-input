@@ -92,7 +92,7 @@ function InteractiveWidget({
   const [values, setValues] = useState<string[]>(() => {
     if (initial !== 'default-selected' || isMaterial) return [];
     if (specimen && kind === 'palette') return ['calm'];
-    if (specimen && kind === 'connectors') return [specimen.presentation==='sentence' ? 'tencent-docs' : 'ima'];
+    if (specimen && kind === 'connectors') return [specimen.presentation==='sentence' ? 'tencent-docs' : 'xiaoyi-knowledge-base'];
     if (specimen && kind === 'formats') return ['pptx', 'pdf'];
     return def.options.slice(0, 1).map(option => option.id);
   });

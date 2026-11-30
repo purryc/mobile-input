@@ -28,7 +28,7 @@ Download the `.tgz` from the top of the compact gallery. Put it in the root
 of your React 19 app and use its filename in the install command:
 
 ```sh
-npm install ./mobile-input-controls-1.8.4.tgz
+npm install ./mobile-input-controls-1.8.5.tgz
 npx --no-install input-controls-assets ./public/input-controls
 ```
 
@@ -233,3 +233,11 @@ Each artifact has one example expert and one example skill. Related artifacts re
 Audio/video planning covers scripts, storyboards and shoot plans only. Native app selection records an output requirement; it does not build or validate an installable binary.
 
 Preset artwork is resolved by stable `kind:id` in both choice panels and chips. Custom definitions that reuse a preset ID also reuse its artwork; use a distinct host ID for an unrelated role. Unknown IDs retain their category icon.
+
+## Connector catalog and host recommendation policy
+
+`ConnectorsWidget` uses the shared exported `connectorsDefinition` by default; pass `definition` to provide a custom host catalog. Six source IDs are available: `xiaoyi-knowledge-base`, `tencent-docs`, `feishu`, `wecom`, `mail`, and `ima`. Xiaoyi Knowledge Base and ima are separate sources with separate identities and artwork.
+
+For an actual request to search, read or reference a knowledge base without a named platform, the host should offer an adjustable Xiaoyi Knowledge Base recommendation. An explicit service or recognizable service link takes precedence. Concept questions, refusal of external access, local-only inputs and direct reuse of supplied material do not trigger a new connector. Reuse of an already selected source does not require another recommendation. `connectorRecommendationPolicy` exports these defaults as static host configuration; it does not parse user text. Neither catalog presence nor selection grants authorization, connects a backend, retrieves data or executes service operations.
+
+Examples: “参考公司知识库写一份产品说明” → Xiaoyi; “从 ima 知识库查产品资料” → ima; “知识库是什么意思？” → no connector; “不用访问知识库，只用下面的文字” → no connector. The host owns recognition, recommendation provenance, permission checks and execution.

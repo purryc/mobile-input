@@ -71,3 +71,8 @@
 
 ## Release 1.8.4 · 2026-11-30
 - User authorizes GitHub main, the existing Component List Vercel production project and source/npm archives in root Google Drive TEMP. Prepare the release from current origin/main, overlay only this reviewed library and its contract, preserve unrelated prototype and local changes. Stage deploy output and archives under the existing lite QA/release area. No npm registry publication.
+
+## Xiaoyi connector and corpus layout · 2026-11-30
+- Approved follow-up: add independent xiaoyi-knowledge-base / 小艺知识库 / Xiaoyi Knowledge Base beside unchanged ima, six sources total. Shared packaged connector defaults; unspecified knowledge-base retrieval recommends Xiaoyi, explicit source wins; no language-recognition engine or backend integration.
+- Update the live bilingual corpus to four visible columns (number, Chinese prompt, English prompt, bilingual recommendation/reason). Positive and negative sections each number 1–20. Preserve stable IDs and metadata in hidden columns, 520 cases, 260+/260−, 104 spoken, 14 tabs. Back up before write; Gemini CLI reviews changed connector definition/cases; read back all tabs.
+- Use existing corpus directories with alignment-widget-dev-2026-11-30-xiaoyi-layout- prefix. Preserve unrelated work and historical sources. User authorizes 1.8.5 GitHub main/Release, Component List Vercel and source/npm archives in Drive TEMP; no npm registry publication.

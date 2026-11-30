@@ -86,6 +86,7 @@ const optionArtwork: Record<string, string> = {
   "connectors:tencent-docs": "connector-tencent",
   "connectors:feishu": "connector-feishu",
   "connectors:wecom": "connector-wecom",
+  "connectors:xiaoyi-knowledge-base": "connector-xiaoyi.svg",
   "connectors:ima": "connector-ima",
 };
 export function controlOptionArtwork(

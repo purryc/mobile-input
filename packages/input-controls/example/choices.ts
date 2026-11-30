@@ -1,4 +1,4 @@
-import {expertsDefinition, formatsDefinition, skillsDefinition} from "../src/choice-presets";
+import {connectorsDefinition, expertsDefinition, formatsDefinition, skillsDefinition} from "../src/choice-presets";
 import {windowsFontDefinition} from "../src/windows-fonts";
 import type {ChoiceDefinition, WidgetKind, ControlOption} from "../src/types";
 const option = (
@@ -68,50 +68,7 @@ export const controlDefinitions: ChoiceDefinition[] = [
   { kind: "sketch", zh: "手绘画板", en: "Sketch", options: [] },
   expertsDefinition,
   skillsDefinition,
-  {
-    kind: "connectors",
-    zh: "连接器",
-    en: "Connectors",
-    multiple: true,
-    demo: true,
-    options: [
-      option(
-        "tencent-docs",
-        "腾讯文档",
-        "Tencent Docs",
-        "同步在线文档、表格与团队协作知识库",
-        "Sync online docs, sheets & team files",
-      ),
-      option(
-        "feishu",
-        "飞书",
-        "Feishu",
-        "接入飞书云文档、多维表格与群组纪要",
-        "Connect Feishu docs, Base tables & notes",
-      ),
-      option(
-        "wecom",
-        "企业微信",
-        "WeCom",
-        "读取企业微信汇报记录、客户与项目资料",
-        "Access WeCom reports, client & project records",
-      ),
-      option(
-        "mail",
-        "邮箱",
-        "Mail",
-        "检索往来邮件正文、附件材料与决策记录",
-        "Retrieve email threads, attachments & logs",
-      ),
-      option(
-        "ima",
-        "ima 知识库",
-        "ima Knowledge",
-        "调用个人与团队沉淀的结构化知识库与资料",
-        "Query curated personal & team knowledge base",
-      ),
-    ],
-  },
+  connectorsDefinition,
   formatsDefinition,
   { kind: "capture", zh: "截图／录屏", en: "Screen capture", options: [] },
 ];

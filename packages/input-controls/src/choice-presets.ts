@@ -250,3 +250,30 @@ export const expertsDefinition: ChoiceDefinition = {
   }
 ]
 };
+
+
+export const connectorsDefinition: ChoiceDefinition = {
+    kind: "connectors",
+    zh: "连接器",
+    en: "Connectors",
+    multiple: true,
+    demo: true,
+    options: [
+      {"id": "xiaoyi-knowledge-base", "zh": "小艺知识库", "en": "Xiaoyi Knowledge Base", "detail": "查找、读取或引用小艺知识库中的资料", "detailEn": "Find, read or reference materials in Xiaoyi Knowledge Base", "keywords": ["小艺", "知识库", "Xiaoyi", "knowledge base"]},
+      {"id": "tencent-docs", "zh": "腾讯文档", "en": "Tencent Docs", "detail": "同步在线文档、表格与团队协作知识库", "detailEn": "Sync online docs, sheets & team files"},
+      {"id": "feishu", "zh": "飞书", "en": "Feishu", "detail": "接入飞书云文档、多维表格与群组纪要", "detailEn": "Connect Feishu docs, Base tables & notes"},
+      {"id": "wecom", "zh": "企业微信", "en": "WeCom", "detail": "读取企业微信汇报记录、客户与项目资料", "detailEn": "Access WeCom reports, client & project records"},
+      {"id": "mail", "zh": "邮箱", "en": "Mail", "detail": "检索往来邮件正文、附件材料与决策记录", "detailEn": "Retrieve email threads, attachments & logs"},
+      {"id": "ima", "zh": "ima 知识库", "en": "ima Knowledge", "detail": "调用个人与团队沉淀的结构化知识库与资料", "detailEn": "Query curated personal & team knowledge base"},
+    ],
+  };
+
+/** Host recommendation policy, not a natural-language parser or service adapter. */
+export const connectorRecommendationPolicy = {
+  knowledgeBaseDefaultId: "xiaoyi-knowledge-base",
+  explicitSourceWins: true,
+  requiresExternalMaterialOrOperationIntent: true,
+  excludedIntents: ["concept-question", "external-access-refused", "supplied-material-reuse", "local-only", "selected-source-retained"],
+  autoAuthorize: false,
+  autoExecute: false,
+} as const;

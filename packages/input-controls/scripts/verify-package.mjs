@@ -68,6 +68,14 @@ try {
     assert.ok(api.skillsDefinition.options.some(option => option.id === 'native-app-development'));
     assert.equal(api.expertsDefinition.options.length, 11);
     assert.equal(api.skillsDefinition.options.length, 26);
+    assert.equal(api.connectorsDefinition.options.length, 6);
+    assert.equal(api.connectorRecommendationPolicy.knowledgeBaseDefaultId, 'xiaoyi-knowledge-base');
+    assert.ok(api.connectorsDefinition.options.some(o=>o.id==='ima'));
+    const connectorMarkup = renderToStaticMarkup(createElement(api.ConnectorsWidget, {...props,binding:{id:'source',kind:'connectors',origin:'recommended',value:['xiaoyi-knowledge-base']}}));
+    assert.match(connectorMarkup, /aria-label="Xiaoyi Knowledge Base"[^>]*aria-pressed="true"/);
+    assert.match(connectorMarkup, /aria-label="ima Knowledge"[^>]*aria-pressed="false"/);
+
+
     const {readFileSync} = await import('node:fs');
     for (const [kind,definition] of [['expert',api.expertsDefinition],['skills',api.skillsDefinition]]) {
       for (const option of definition.options) {

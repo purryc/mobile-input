@@ -43,3 +43,21 @@ test('every packaged expert and skill resolves to locally bundled artwork', () =
   }
   assert.equal(controlOptionArtwork('expert','host-custom-role'),undefined);
 });
+
+test('connector defaults keep Xiaoyi and ima independent and allow host overrides', async () => {
+  const {ConnectorsWidget,connectorsDefinition,connectorRecommendationPolicy}=await import('../src/index');
+  assert.deepEqual(connectorsDefinition.options.map(o=>o.id),['xiaoyi-knowledge-base','tencent-docs','feishu','wecom','mail','ima']);
+  assert.equal(connectorRecommendationPolicy.knowledgeBaseDefaultId,'xiaoyi-knowledge-base');
+  assert.equal(connectorRecommendationPolicy.autoAuthorize,false);
+  assert.equal(connectorRecommendationPolicy.autoExecute,false);
+  const props={owner:'draft',language:'en',onEvent(){},binding:{id:'source',kind:'connectors' as const,origin:'recommended' as const,value:['xiaoyi-knowledge-base']}};
+  const html=renderToStaticMarkup(createElement(ConnectorsWidget,props));
+  assert.match(html,/aria-label="Xiaoyi Knowledge Base"[^>]*aria-pressed="true"/);
+  assert.match(html,/aria-label="ima Knowledge"[^>]*aria-pressed="false"/);
+  const custom={...connectorsDefinition,options:[{id:'custom',zh:'自定义来源',en:'Custom source'}]};
+  const override=renderToStaticMarkup(createElement(ConnectorsWidget,{...props,definition:custom}));
+  assert.match(override,/Custom source/);assert.doesNotMatch(override,/Xiaoyi Knowledge Base/);
+  const xiaoyi=controlOptionArtwork('connectors','xiaoyi-knowledge-base');
+  assert.ok(xiaoyi);assert.ok(existsSync(new URL('../public/'+xiaoyi,import.meta.url)));
+  assert.notEqual(xiaoyi,controlOptionArtwork('connectors','ima'));
+});
