@@ -1,5 +1,7 @@
 import {registerUILabels} from './i18n';
 registerUILabels({
+'将删除草稿、材料和编辑记录，保留「生成推广海报」入口并恢复初始海报。':'Delete drafts, materials and edit history, keeping the promotion poster task with its original poster.',
+'海报初始化失败，演示数据已保留，请重试。':'Could not restore the original poster. Your demo data is preserved; please retry.',
 '小艺Work':'Xiaoyi Work','多模态输入':'Multimodal input','小艺形象':'Xiaoyi mascot',
 '轻松工作，就用小艺Work':'Work made easy with Xiaoyi Work',
 '快捷创作':'Quick create','文档生成':'Documents','演示文稿':'Presentations','图片生成':'Images',

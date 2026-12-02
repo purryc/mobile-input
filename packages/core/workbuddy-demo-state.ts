@@ -44,6 +44,7 @@ export interface DemoRequest {
   artifacts?: DemoArtifact[];
 }
 export interface DemoDraft {
+  title?: string;
   controls?: DemoControlBinding[];
   dismissedControls?: string[];
   captures?: DemoCapture[];

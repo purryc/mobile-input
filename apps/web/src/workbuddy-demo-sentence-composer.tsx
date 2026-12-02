@@ -86,7 +86,7 @@ export const SentenceComposer=forwardRef<TextInputHandle,SentenceComposerProps>(
  }
  useImperativeHandle(ref,()=>({
   get selectionStart(){return readSelection().start;},get selectionEnd(){return readSelection().end;},
-  focus(){root.current?.focus();},blur(){root.current?.blur();},select(){setSelectionRange(0,sourceText(root.current!).length);},setSelectionRange,
+  focus(){root.current?.focus({preventScroll:true});},blur(){root.current?.blur();},select(){setSelectionRange(0,sourceText(root.current!).length);},setSelectionRange,
   get inputMode(){return root.current?.inputMode||'none';},set inputMode(v){if(root.current)root.current.inputMode=v;},get dataset(){return root.current!.dataset;},
  }));
  function render(){

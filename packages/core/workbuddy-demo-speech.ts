@@ -50,6 +50,7 @@ export class BrowserDictation {
   constructor(
     private factory: () => RecognitionEngine,
     private sink: SpeechSink,
+    private options: { keepListeningOnSilence?: boolean } = {},
   ) {}
   private language = "zh-CN";
   start(language = "zh-CN") {
@@ -120,7 +121,7 @@ export class BrowserDictation {
         return;
       }
       this.emptyEnds = this.segment.trim() ? 0 : this.emptyEnds + 1;
-      if (this.emptyEnds >= 3) {
+      if (this.emptyEnds >= 3 && !this.options.keepListeningOnSilence) {
         this.fail("未收到语音，请检查麦克风后重试，也可以直接键入。");
         return;
       }

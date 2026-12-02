@@ -71,7 +71,7 @@ test("two duration and color specimens keep independent values and panel ids", a
   await first.locator("input[type=number]").fill("23");
   await expect(first.locator(".ic-sentence-token")).toContainText("23");
   await expect(second.locator("input[type=number]")).toHaveValue("10");
-  await first.getByRole("button", { name: "Done", exact: true }).click();
+  await first.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(first.locator(".ic-live-wb-aux")).toHaveCount(0);
   await expect(second.locator(".ic-live-wb-aux")).toBeVisible();
   await page
@@ -129,15 +129,8 @@ test("file and image selection, sketch adoption, and capture confirmation update
   });
   await expect(page.locator(".widget-example-files")).toContainText("brief.md");
   await page.goto(path("photo"));
-  await page.evaluate(() =>
-    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
-      value: undefined,
-      configurable: true,
-    }),
-  );
-  await page.getByRole("button", { name: "Camera", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Camera is unavailable");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".ic-agent-photo-source")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Camera",exact:true})).toHaveCount(0);
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=",
     "base64",
@@ -147,7 +140,7 @@ test("file and image selection, sketch adoption, and capture confirmation update
     mimeType: "image/png",
     buffer: png,
   });
-  await page.locator(".ic-agent-photo-actions button").last().click();
+  await page.locator(".ic-widget-footer .ic-footer-confirm").last().click();
   await expect(page.locator(".widget-example-files")).toContainText(
     "reference.png",
   );
@@ -158,7 +151,7 @@ test("file and image selection, sketch adoption, and capture confirmation update
   await page.mouse.down();
   await page.mouse.move(box.x + 80, box.y + 35, { steps: 4 });
   await page.mouse.up();
-  await page.locator(".ic-live-wb-sketch-tools button").last().click();
+  await page.locator(".ic-widget-footer .ic-footer-confirm").last().click();
   await expect(page.locator(".widget-sketch-result polyline")).toHaveCount(1);
   for (const kind of ["scanner", "capture"]) {
     await page.goto(path(kind));

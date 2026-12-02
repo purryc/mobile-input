@@ -1,3 +1,4 @@
+import {composePoster} from "./poster-composition.js";
 import {posterSubjects} from "./poster-subject-service.js";
 import { polishDemo, validateDemoPolish, type DemoPolishInput } from "../packages/core/workbuddy-demo-polish.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -12,6 +13,8 @@ import {
   type DemoModels,
   type DemoGenerationInput,
 } from "../packages/core/workbuddy-demo-generation.js";
+
+import {captionsFromFile} from './poster-file-source.js';
 
 const keyFile =
   process.env.WORKBUDDY_DEMO_KEY_FILE ||
@@ -427,7 +430,15 @@ export function workbuddyDemoMiddleware(
       }
       return;
     }
-    if (req.method !== "POST" || !["/api/workbuddy-demo/generate", "/api/workbuddy-demo/polish"].includes(path)) {
+    const generationPaths = [
+      "/api/workbuddy-demo/generate",
+      "/api/workbuddy-demo/polish",
+      "/api/workbuddy-demo/poster-background",
+      "/api/workbuddy-demo/poster-question",
+      "/api/workbuddy-demo/poster-selling-points",
+      "/api/workbuddy-demo/poster-compose",
+    ];
+    if (req.method !== "POST" || !generationPaths.includes(path)) {
       res.statusCode = 404;
       res.end();
       return;
@@ -435,7 +446,9 @@ export function workbuddyDemoMiddleware(
     if (active >= 2) throw Error("已有两个任务正在生成，请稍后重试");
     // Vercel may supply an already parsed body; local Vite supplies the raw stream.
     const polishing = path.endsWith("/polish");
-    const limit = polishing ? 100000 : hosted ? 4300000 : 35 * 1024 * 1024;
+    const background = path.endsWith("/poster-background");
+    const question = path.endsWith("/poster-question");
+    const limit = polishing || background || question ? 100000 : hosted ? 4300000 : 35 * 1024 * 1024;
     const parsedBody = (req as IncomingMessage & { body?: unknown }).body;
     const chunks: Buffer[] = [];
     let size = 0;
@@ -456,6 +469,8 @@ export function workbuddyDemoMiddleware(
           throw Error("材料过大，请减少后重试");
         chunks.push(chunk);
       }
+    if (size > limit && question) throw Error("提问内容过长，请缩短后重试");
+    if (size > limit && background) throw Error("背景描述过长，请缩短后重试");
     if (size > limit && polishing) throw Error("润色请求过大，请选择较短文字");
     if (hosted && size > 4300000)
       throw Error("线上版材料总量请控制在 3 MB 内；较大材料请使用本机版");
@@ -464,6 +479,98 @@ export function workbuddyDemoMiddleware(
       body = JSON.parse(Buffer.concat(chunks).toString());
     } catch {
       throw Error("请求格式无效");
+    }
+    if(path.endsWith("/poster-selling-points")){
+      if(size > 12 * 1024 * 1024) throw Error("卖点文件过大，请精简后重试。");
+      active++;
+      const controller = new AbortController(), timer=setTimeout(()=>controller.abort(),90000);
+      res.on("close",()=>controller.abort());
+      try {
+        const result=await captionsFromFile(body,models,controller.signal);
+        res.setHeader("Content-Type","application/json");res.end(JSON.stringify(result));
+      } finally {clearTimeout(timer);active--;}
+      return;
+    }
+    if(path.endsWith("/poster-compose")){
+      if(size>4300000)throw Error("海报参考图过大。");
+      if(active>=2)throw Error("已有两个任务正在生成，请稍后重试");
+      active++;
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),145000);
+      res.on("close",()=>controller.abort());
+      try{
+        const result=await composePoster(body,models,controller.signal);
+        res.setHeader("Content-Type","application/json");
+        res.end(JSON.stringify(result));
+      }finally{clearTimeout(timer);active--;}
+      return;
+    }
+    if (question) {
+      const input = body as unknown as { question?: string; objects?: string; history?: string };
+      if (!input || typeof input.question !== "string" || !input.question.trim() || input.question.length > 4000 ||
+          typeof input.objects !== "string" || input.objects.length > 8000 ||
+          typeof input.history !== "string" || input.history.length > 8000) {
+        throw Error("提问或海报上下文无效");
+      }
+      if (active >= 2) throw Error("已有两个任务正在生成，请稍后重试");
+      active++;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 90000);
+      res.on("close", () => controller.abort());
+      try {
+        const prompt = [
+          "你是小艺 Work 的桌面海报编辑助手。只回答问题，使用用户的语言和简洁纯文本。",
+          "依据提供的海报对象摘要给出具体建议。你只能阅读文字摘要，无法更改海报或检查像素，不声称已编辑。",
+          JSON.stringify({海报: input.objects, 最近对话: input.history, 当前问题: input.question}),
+        ].join("\n");
+        const parts = await google([{ text: prompt }], { maxOutputTokens: 4096 }, textModel, controller.signal);
+        const answer = parts.map((part: {text?: string}) => part.text ?? "").join("").trim();
+        if (!answer) throw Error("没有收到回答，请重试");
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ answer }));
+      } finally {
+        clearTimeout(timer);
+        active--;
+      }
+      return;
+    }
+    if (background) {
+      const { color, prompt } = body as unknown as { color: string; prompt: string };
+      if (
+        typeof color !== "string" || !/^#[A-Fa-f0-9]{6}$/.test(color) ||
+        typeof prompt !== "string" || !prompt.trim() || prompt.length > 2000
+      ) throw Error("请选择主题色并简述背景风格");
+
+      if (active >= 2) throw Error("已有两个任务正在生成，请稍后重试");
+      active++;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 120000);
+      res.on("close", () => controller.abort());
+      try {
+        const plate = await readFile(resolve("apps/web/public/assets/xiaoyi-work/poster/clean-paper.jpg"));
+        const instructions = [
+          "Generate a portrait 3:4 EMPTY background plate for a premium foldable PC poster, matching the reference lighting and print texture.",
+          "Theme " + color + ". Style request: " + prompt + ".",
+          "Only generate the background, without any text, tags, logos, computer, icons or other foreground objects.",
+          "Retain gentle directional light, tonal depth and material highlights; no uniform solid fill.",
+          "Leave gently illuminated quiet areas for dark lettering at upper left and lower center, and for a computer at center right.",
+        ].join(" ");
+        const parts = await google(
+          [{ inlineData: { mimeType: "image/jpeg", data: plate.toString("base64") } }, { text: instructions }],
+          { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "3:4" } },
+          imageModel,
+          controller.signal,
+        );
+        const image = parts.find((part: { inlineData?: { mimeType: string } }) =>
+          part.inlineData?.mimeType?.startsWith("image/"),
+        )?.inlineData;
+        if (!image?.data) throw Error("生成服务没有返回背景图片");
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ mime: image.mimeType, data: image.data }));
+      } finally {
+        active--;
+        clearTimeout(timer);
+      }
+      return;
     }
     if (polishing) {
       if (active >= 2) throw Error("已有两个任务正在生成，请稍后重试");

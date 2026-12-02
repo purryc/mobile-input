@@ -214,3 +214,36 @@ test("hosted API dependency graph loads in plain Node ESM", async () => {
     execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(url)})`], { env, stdio: "pipe" });
   } finally { await fs.rm(output, { recursive: true, force: true }); }
 });
+
+test("poster questions forward the active poster text and exclude unrelated payload fields", async () => {
+  const original = globalThis.fetch, oldKey = process.env.GOOGLE_API_KEY;
+  process.env.GOOGLE_API_KEY = "test-only-question-key";
+  let calls = 0;
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith("https://generativelanguage.googleapis.com/")) return original(url,init);
+    calls++;
+    const prompt = JSON.parse(String(init?.body)).contents[0].parts[0].text;
+    assert.match(prompt,/折叠随行/);
+    assert.match(prompt,/如何区别两个卖点/);
+    assert.doesNotMatch(prompt,/private-file-bytes/);
+    return Response.json({candidates:[{finishReason:"STOP",content:{parts:[{text:"可以分别强调屏幕面积和便携性。"}]}}]});
+  };
+  const server = createServer((req,res) => workbuddyDemoMiddleware(req,res,()=>res.end()));
+  try {
+    await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+    const url = `http://127.0.0.1:${(server.address() as {port:number}).port}/api/workbuddy-demo/poster-question`;
+    const post = (input:unknown) => original(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
+    const body = {question:"如何区别两个卖点？",objects:"第二行卖点：折叠随行",history:"",attachment:"private-file-bytes"};
+    assert.equal((await post({...body,objects:{}})).status,400);
+    const response = await post(body);
+    assert.equal(response.status,200);
+    assert.deepEqual(await response.json(),{answer:"可以分别强调屏幕面积和便携性。"});
+    assert.equal(calls,1);
+  } finally {
+    globalThis.fetch = original;
+    if (oldKey === undefined) delete process.env.GOOGLE_API_KEY;
+    else process.env.GOOGLE_API_KEY = oldKey;
+    server.closeAllConnections();
+    await new Promise<void>(resolve=>server.close(()=>resolve()));
+  }
+});

@@ -1,5 +1,5 @@
 import {DemoFontWidget} from "./workbuddy-demo-controls";
-import {DemoGallery} from "./workbuddy-demo-gallery";
+import {ImageWidget} from "@mobile-input/controls";
 import {WorkspaceScreenCapture} from "./workbuddy-demo-screen-session";
 import {DemoScanner} from "./workbuddy-demo-scanner";
 import { useEffect, useId, useRef, useState } from "react";
@@ -25,7 +25,6 @@ import {
   FormatsWidget,
   PolishWidget,
   CaptureTile,
-  CameraCapture,
   type CaptureMaterial,
   type ChoiceEvent,
   type DemoWidgetKind as WidgetKind,
@@ -99,7 +98,6 @@ function WidgetExample({
   const [dismissed, setDismissed] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [confirmedPhotos, setConfirmedPhotos] = useState<File[]>([]);
-  const [cameraOpen, setCameraOpen] = useState(false);
   const [strokes, setStrokes] = useState<number[][][]>([]);
   const [confirmedSketch, setConfirmedSketch] = useState<number[][][]>([]);
   const [captures, setCaptures] = useState<CaptureMaterial[]>([]);
@@ -322,12 +320,8 @@ function WidgetExample({
                     />
                   )}
                   {kind === "photo" && (
-                    <DemoGallery
+                    <ImageWidget
                       onChoose={pick}
-                      onCapture={() => {
-                        if (typeof navigator.mediaDevices?.getUserMedia === "function") setCameraOpen(true);
-                        else setStatus(t("当前浏览器无法打开摄像头，请选择本地图片。", "Camera is unavailable. Choose a local image."));
-                      }}
                       onDone={() => {
                         setConfirmedPhotos((old) => [...old, ...files]);
                         setFiles([]);
@@ -363,7 +357,7 @@ function WidgetExample({
                           </button>
                         </div>
                       ))}
-                    </DemoGallery>
+                    </ImageWidget>
                   )}
                   {kind === "sketch" && (
                     <SketchWidget
@@ -443,13 +437,6 @@ function WidgetExample({
                     setStatus(t("文件已添加", "Files added"));
                   }
                 }}
-              />
-            )}
-            {cameraOpen && (
-              <CameraCapture
-                onClose={() => setCameraOpen(false)}
-                onError={(message) => setStatus(translate(message))}
-                onCapture={(file) => setFiles((old) => [...old, file])}
               />
             )}
             {status && (

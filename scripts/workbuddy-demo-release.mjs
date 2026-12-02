@@ -19,6 +19,8 @@ const roots = [
   "scripts/poster-subjects.swift",
   "packages/core/workbuddy-poster.test.ts",
   "tests/workbuddy-poster.spec.ts",
+  "tests/workbuddy-poster-live.spec.ts", "tests/poster-voice.test.ts", "tests/poster-file-source.test.ts",
+  "tests/workbuddy-poster-steps.spec.ts", "tests/workbuddy-poster-sketch.spec.ts",
   "tests/fixtures/poster/product.jpg",
   "scripts/demo-input-controls.ts",
   "packages/core/workbuddy-demo-controls.test.ts",

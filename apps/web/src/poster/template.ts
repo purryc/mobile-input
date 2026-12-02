@@ -5,6 +5,8 @@ import {
 } from "../../../../packages/core/workbuddy-poster";
 import type { DemoArtifact } from "../../../../packages/core/workbuddy-demo-generation";
 
+import { drawInitialFeatureBadges } from "./feature-art";
+
 export const assets = "./assets/xiaoyi-work/poster/";
 export function titleLines(title: string) {
   if (title.includes("\n")) return title.split("\n");
@@ -44,7 +46,8 @@ export async function generatePoster(
       bitmap.close();
     }
   }
-  await draw("original.png", 0, 0);
+  await draw("poster-without-badges.png", 0, 0);
+  drawInitialFeatureBadges(ctx, poster);
   const title = poster.title.entries[0].value;
   if (title !== originalTitle) {
     await draw("title-clean.png", 45, 126);

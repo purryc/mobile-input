@@ -1,7 +1,9 @@
+import {MaterialCardView} from "@mobile-input/controls/attachment-card";
 import {AgentComposer} from "./agent-input-view";
 import { useId, useRef, type ReactNode } from "react";
 import {
   ArrowUp,
+  Camera,
   ChevronDown,
   ChevronLeft,
   FileText,
@@ -11,11 +13,11 @@ import {
   Mic,
   Plus,
   ShieldCheck,
-  X,
 } from "lucide-react";
 import {
 
   CaptureTile,
+  InlineChip,
   renderInlineChip,
 } from "@mobile-input/controls";
 import {
@@ -29,6 +31,7 @@ import {
   valueLabel,
 } from "../../../packages/core/workbuddy-demo-controls";
 import { SentenceComposer } from "./workbuddy-demo-sentence-composer";
+import { isAgentCapability } from "./workbuddy-demo-recommendations";
 import { uiText } from "./i18n";
 import {
   ControlsIndex,
@@ -87,39 +90,19 @@ export function WorkbuddyDemoComposer({
   const pendingSketch = Object.entries(draft.sketches).find(
     ([, lines]) => lines.length,
   );
+  const capabilities = (draft.controls ?? []).filter(c => isAgentCapability(c.kind));
+  const capabilityTitle = language === "en" ? "Agent capability recommendations" : "Agent 能力推荐";
   function materialTile(material: DemoMaterial, photoPanel = false): ReactNode {
     return (
-      <div
-        className="demo-material"
-        key={material.id}
-        data-pending={draft!.pendingPhotos.some((p) => p.id === material.id)}
-      >
-        <button
-          title={material.name}
-          aria-label={uiText("查看 ") + material.name}
-          onClick={() => {
-            if (material.kind === "sketch")
-              openPanel({ kind: "sketch", scope: material.scope || "全文" });
-            else if (material.kind === "photo" && !photoPanel)
-              openPanel({ kind: "photo", scope: material.scope || "全文" });
-            else setPreview(material);
-          }}
-        >
-          {material.kind === "document" ? (
-            <FileText size={25} />
-          ) : (
-            <MaterialImage material={material} />
-          )}
-          <span>{material.name}</span>
-        </button>
-        <button
-          className="demo-remove"
-          aria-label={uiText("移除 ") + material.name}
-          onClick={() => removeMaterial(material.id)}
-        >
-          <X size={14} />
-        </button>
-      </div>
+      <MaterialCardView key={material.id} name={material.name}
+        thumbnail={material.kind === "document" ? undefined : <MaterialImage material={material}/>}
+        onPreview={() => {
+          if (material.kind === "sketch") openPanel({kind:"sketch",scope:material.scope || "全文"});
+          else if (material.kind === "photo" && !photoPanel) openPanel({kind:"photo",scope:material.scope || "全文"});
+          else setPreview(material);
+        }}
+        onRemove={()=>removeMaterial(material.id)}/>
+
     );
   }
   return (
@@ -143,7 +126,28 @@ export function WorkbuddyDemoComposer({
       <AgentComposer
         className="deck-composer demo-composer ic-demo-composer"
         label={uiText("小艺Work 任务输入区")}
-        afterContent={polish.row}
+        afterContent={capabilities.length > 0 && (
+          <div className="demo-capabilities" role="group" aria-label={capabilityTitle}>
+            <span className="demo-capabilities-title">{capabilityTitle}</span>
+            {capabilities.map(c => (
+              <span key={draft.id + c.id} className="demo-capability" data-reveal={c.origin === "recommended" && !c.seen || undefined}>
+                <InlineChip
+                  token={{
+                    id: c.id, kind: c.kind, role: controlLabel(c.kind, language),
+                    phrase: c.phrase, label: valueLabel(c, language), value: c.value[0] || "",
+                    origin: c.origin, semanticState: c.origin === "recommended" ? "ambiguous-recommendation" : "default-selected",
+                    removable: c.origin === "recommended", animate: c.origin === "recommended" && !c.seen,
+                    sweepKey: draft.id + ":" + c.id + ":" + c.revision,
+                    iconSrc: c.value.length === 1 && isAgentCapability(c.kind) ? controlOptionArtwork(c.kind, c.value[0]) : undefined,
+                  }}
+                  disabled={busy} expanded={panel?.id === c.id} controlsId={controlsId}
+                  onOpen={() => afterSpeech(() => openParameter(c.id))}
+                  onRemove={() => removeControl(c.id)}
+                />
+              </span>
+            ))}
+          </div>
+        )}
         footer={
           <>
             <div className="demo-add">
@@ -171,6 +175,9 @@ export function WorkbuddyDemoComposer({
                   >
                     <ImagePlus size={17} />
                     {uiText("图片")}
+                  </button>
+                  <button onClick={() => {setAddMenu(false); openPanel({kind:"photo",scope:"全文"}); setCamera({owner:draft.id,scope:"全文"});}}>
+                    <Camera size={17}/>{uiText("拍摄")}
                   </button>
                   <button
                     onClick={() => openPanel({ kind: "sketch", scope: "全文" })}
@@ -317,7 +324,7 @@ export function WorkbuddyDemoComposer({
                       ),
                   ),
                   ...recommendations.loading,
-                ].map(
+                ].filter(c => !isAgentCapability(c.kind)).map(
                   (c) => ({
                     ...(c.kind === "scanner" ? {
                       boundMaterialId: boundScans[0]?.id,
@@ -365,11 +372,7 @@ export function WorkbuddyDemoComposer({
                     iconSrc:
                       c.kind === "color" || c.kind === "polish"
                         ? undefined
-                        : ((c.kind === "expert" || c.kind === "skills") &&
-                          c.value.length === 1
-                            ? controlOptionArtwork(c.kind, c.value[0])
-                            : undefined) ||
-                          "./input-controls/assets/xiaoyi-work/design-inline-" +
+                        : "./input-controls/assets/xiaoyi-work/design-inline-" +
                             c.kind +
                             ".svg",
                     recommendationIconSrc:

@@ -1,4 +1,4 @@
-import {DemoGallery} from "./workbuddy-demo-gallery";
+import {ImageWidget} from "@mobile-input/controls";
 import {WorkspaceScreenCapture} from "./workbuddy-demo-screen-session";
 import {DemoScanner} from "./workbuddy-demo-scanner";
 import type { ReactNode, RefObject } from "react";
@@ -47,7 +47,6 @@ export function WorkbuddyWidgetHost({
     confirmCapture,
     confirmPhotos,
     changeParameter,
-    setCamera,
     changeSketch,
     adoptSketch,
   } = model;
@@ -85,7 +84,7 @@ export function WorkbuddyWidgetHost({
     >
       <AuxiliaryPanel
         title={uiText(
-          extended?.kind === "color"
+          panel.kind === "polish" ? controlLabel("polish", language) : extended?.kind === "color"
             ? colorTitle(extended.role || "主题色")
             : extended
               ? controlLabel(extended.kind, language)
@@ -111,6 +110,7 @@ export function WorkbuddyWidgetHost({
           setDrawing(false);
         }}
       >
+        {panel.kind === "polish" && (model.polish.row ?? <p>{language === "en" ? "Describe the task first, then choose a polishing action." : "先描述任务，再选择润色操作。"}</p>)}
         {extended && extended.kind !== "polish" && Choice && (
           <Choice
             binding={{...extended,kind:extended.kind}}
@@ -161,17 +161,17 @@ export function WorkbuddyWidgetHost({
           />
         )}
         {panel.kind === "photo" && (
-          <DemoGallery
+          <ImageWidget
             onChoose={() => pick("photo", panel.scope)}
-            onCapture={() => setCamera({ owner: draft.id, scope: panel.scope })}
             onDone={() => confirmPhotos(draft.id)}
           >
             {photos.map((m) => materialTile(m, true))}
-          </DemoGallery>
+          </ImageWidget>
         )}
         {panel.kind === "sketch" && (
           <SketchWidget
             key={draft.id + panel.scope}
+            legacyInk={{rgb: 0x146c64, zh: "原稿墨绿", en: "Original teal"}}
             strokes={sketches}
             onChange={changeSketch}
             onActive={setDrawing}
@@ -183,11 +183,10 @@ export function WorkbuddyWidgetHost({
           <DocumentWidget
             onChoose={() => pick("document", panel.scope)}
             onDone={() => setPanel(null)}
-          >
-            {draft.materials
-              .filter((m) => m.kind === "document")
-              .map((m) => materialTile(m))}
-          </DocumentWidget>
+            materials={draft.materials.filter(m => m.kind === "document")}
+            onPreviewMaterial={id => model.setPreview(draft.materials.find(m => m.id === id) ?? null)}
+            onRemoveMaterial={model.removeMaterial}
+          />
         )}
       </AuxiliaryPanel>
     </WorkBuddyDemoPopover>

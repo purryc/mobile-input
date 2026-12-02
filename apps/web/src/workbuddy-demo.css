@@ -36,8 +36,9 @@ button:disabled {
 .demo-app .wb-home {
   flex-shrink: 0;
 }
-.demo-app .wb-home.has-open-widget {
-  padding-bottom: 420px;
+.demo-app .wb-home:has(.ic-sentence-token) {
+  padding-bottom: min(62dvh, 540px);
+  overflow-anchor: none;
 }
 .demo-app .wb-home-entry {
   flex-shrink: 0;
@@ -140,23 +141,8 @@ button:disabled {
   position: fixed;
   z-index: 20;
   max-width: calc(100vw - 32px);
-  border-radius: 16px;
-  background: #f7f7fb;
-  box-shadow: 0 10px 35px #24214b26;
   isolation: isolate;
-}
-.demo-widget-wrap:before {
-  content: "";
-  position: absolute;
-  left: calc(var(--anchor-offset) - 5px);
-  top: -5px;
-  width: 10px;
-  height: 10px;
-  transform: rotate(45deg);
-  background: #f7f7fb;
-  border-left: 1px solid white;
-  border-top: 1px solid white;
-  z-index: -1;
+  overscroll-behavior: contain;
 }
 .demo-attachments {
   display: flex;
@@ -166,13 +152,13 @@ button:disabled {
   padding-top: 7px;
   padding-right: 7px;
 }
-:is(.demo-material,.ic-demo-material) {
+.demo-material {
   position: relative;
   flex: 0 0 108px;
   width: 108px;
   min-width: 0;
 }
-.demo-app :is(.demo-material,.ic-demo-material) > button:first-child {
+.demo-app .demo-material > button:first-child {
   width: 100%;
   display: flex;
   align-items: center;
@@ -186,12 +172,12 @@ button:disabled {
   overflow: hidden;
   height: 83px;
 }
-:is(.demo-material,.ic-demo-material) img {
+.demo-material img {
   width: 100%;
   height: 57px;
   object-fit: cover;
 }
-:is(.demo-material,.ic-demo-material) span {
+.demo-material span {
   padding: 3px 7px;
   font-size: 10px;
   white-space: nowrap;
@@ -200,7 +186,7 @@ button:disabled {
   max-width: 100%;
   color: #777;
 }
-.demo-app :is(.demo-material,.ic-demo-material) :is(.demo-remove,.ic-demo-remove) {
+.demo-app .demo-material .demo-remove {
   position: absolute;
   right: -5px;
   top: -7px;
@@ -217,13 +203,13 @@ button:disabled {
 .demo-app .ic-live-wb-photo-body {
   padding-right: 7px;
 }
-.demo-app .ic-live-wb-photo-body :is(.demo-material,.ic-demo-material) > button:first-child {
+.demo-app .ic-live-wb-photo-body .demo-material > button:first-child {
   height: 96px;
 }
-.ic-live-wb-photo-body :is(.demo-material,.ic-demo-material) img {
+.ic-live-wb-photo-body .demo-material img {
   height: 70px;
 }
-:is(.demo-material,.ic-demo-material)[data-pending="true"] > button:first-child {
+.demo-material[data-pending="true"] > button:first-child {
   border-style: dashed;
 }
 .demo-pending {
@@ -440,9 +426,6 @@ button:disabled {
   color: #222;
   border-radius: 50%;
 }
-.demo-app .demo-widget-wrap .ic-live-wb-aux {
-  background: var(--input-control);
-}
 
 .demo-settings { position: absolute; top: 16px; right: 20px; z-index: 40; }
 .demo-settings > button { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid #e5e5eb; border-radius: 10px; background: #ffffffeb; color: #50505f; cursor: pointer; }
@@ -629,7 +612,7 @@ button:disabled {
 .demo-app .demo-polish-row.polish-stack:has(>.contextual-polish:last-child) { padding-bottom: 0 !important; }
 
 /* Confirmed capture references share the existing compact material card. */
-.demo-app :is(.demo-material-thumb,.ic-demo-material-thumb) {position:relative;width:100%;height:57px;flex:0 0 57px;overflow:hidden;}
-.demo-app :is(.demo-material-thumb,.ic-demo-material-thumb) img,.demo-app :is(.demo-material-thumb,.ic-demo-material-thumb) video {width:100%;height:57px;object-fit:cover;display:block;}
-.demo-app :is(.demo-material-thumb,.ic-demo-material-thumb) > svg {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:white;fill:#2228;filter:drop-shadow(0 1px 3px #0008);}
+.demo-app .demo-material-thumb {position:relative;width:100%;height:57px;flex:0 0 57px;overflow:hidden;}
+.demo-app .demo-material-thumb img,.demo-app .demo-material-thumb video {width:100%;height:57px;object-fit:cover;display:block;}
+.demo-app .demo-material-thumb > svg {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:white;fill:#2228;filter:drop-shadow(0 1px 3px #0008);}
 .demo-app :is(.demo-modal,.ic-demo-modal) section > video {max-width:100%;max-height:70vh;}

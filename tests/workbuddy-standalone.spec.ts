@@ -89,7 +89,7 @@ test("standalone entry renders all parameter types without bridge or model reque
       /\/api\/|5189|5191|runtime\.ts|mac-link/.test(url),
     ),
   ).toEqual([]);
-  expect(sockets.filter((url) => !url.includes(":5298"))).toEqual([]);
+  expect(sockets.filter((url) => new URL(url).host !== new URL(page.url()).host)).toEqual([]);
   expect(errors).toEqual([]);
   await page.screenshot({
     path: "artifacts/workbuddy-demo/evidence/desktop-parameters.png",
@@ -124,7 +124,7 @@ test("browser speech adapter receives progressive/revised transcripts and stops 
   const hex = page.getByRole("textbox", { name: "主题色 HEX", exact: true });
   await hex.fill("#123456");
   await hex.blur();
-  await page.getByRole("button", { name: "完成颜色选择" }).click();
+  await page.getByRole("button", { name: "确认", exact: true }).click();
   await editor(page).press("End");
   await editor(page).press("ArrowRight");
   await editor(page).press("ControlOrMeta+End");
@@ -141,9 +141,7 @@ test("photos remain pending through close, switching and refresh; confirmed chip
   await open(page);
   await editor(page).fill("加入产品图片。");
   await page.locator(".ic-sentence-token[data-kind=photo]").click();
-  await expect(page.getByRole("button", { name: "确认图片选择" })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole("button", { name: "确认图片选择" })).toBeDisabled();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "选择图片", exact: true }).click();
   await (await chooser).setFiles(image);
@@ -215,11 +213,11 @@ test("sketch coordinates, undo, confirmation, documents and stored snapshots", a
   await page.getByRole("button", { name: "关闭辅助输入" }).click();
   await page.getByRole("button", { name: "发送请求", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("草图未确认");
-  await page.getByRole("button", { name: "采用布局草图" }).click();
+  await page.getByRole("button", { name: "确认", exact: true }).click();
   await expect(page.getByLabel("已确认的材料")).toContainText("布局草图.png");
   await page.locator(".ic-sentence-token[data-kind=document]").click();
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "添加参考资料" }).click();
+  await page.getByRole("button", { name: "选择本地文件" }).click();
   await (
     await chooser
   ).setFiles({
@@ -229,7 +227,7 @@ test("sketch coordinates, undo, confirmation, documents and stored snapshots", a
   });
   const documents = page.getByRole("region", { name: "参数控件" });
   await expect(documents).toContainText("brief.txt");
-  await documents.getByRole("button", { name: "完成选择", exact: true }).click();
+  await documents.getByRole("button", { name: "确认", exact: true }).click();
   await expect(documents).toHaveCount(0);
   await expect(page.getByLabel("已确认的材料")).toContainText("brief.txt");
   await page.locator(".ic-sentence-token[data-kind=document]").click();
@@ -289,7 +287,7 @@ test("clear is isolated; negative recognition and tablet-sized layout remain usa
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.locator(".ic-sentence-token[data-kind=color]").first().click();
   await expect(
-    page.getByRole("button", { name: "完成颜色选择" }),
+    page.getByRole("button", { name: "确认", exact: true }),
   ).toBeInViewport();
   await expect(
     page.getByRole("button", { name: "发送请求", exact: true }),
@@ -359,6 +357,7 @@ test("camera permission failure preserves pending photos and allows local select
   await open(page);
   await editor(page).fill("加产品图片");
   await page.locator(".ic-sentence-token[data-kind=photo]").click();
+  await page.locator(".demo-add>button").click();
   await page.getByRole("button", { name: "拍摄", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("无法打开摄像头");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -394,6 +393,7 @@ test("camera capture stays pending, persists and releases video tracks", async (
   await open(page);
   await editor(page).fill("加产品图片");
   await page.locator(".ic-sentence-token[data-kind=photo]").click();
+  await page.locator(".demo-add>button").click();
   await page.getByRole("button", { name: "拍摄", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "拍摄图片" });
   await expect(dialog).toBeVisible();
@@ -464,14 +464,14 @@ test("tablet shell and icon-only microphone; each chip toggles its own anchored 
   await expect(first).toHaveAttribute("aria-controls", (await popup.getAttribute("id"))!);
   await expect(popup).toBeVisible();
   async function aligned() {
-    const chip = (await first.locator(".ic-sentence-token-face").boundingBox())!,
+    const chip = (await first.locator("xpath=ancestor::*[contains(@class,'ic-chip-surface')][1]").boundingBox())!,
       box = (await popup.boundingBox())!;
     expect(Math.abs(box.x - chip.x)).toBeLessThan(1);
     expect(Math.abs(box.y - (chip.y + chip.height + 8))).toBeLessThan(1);
   }
   await expect
     .poll(async () => {
-      const chip = await first.boundingBox(),
+      const chip = await first.locator("xpath=ancestor::*[contains(@class,'ic-chip-surface')][1]").boundingBox(),
         box = await popup.boundingBox();
       return !!chip && !!box && Math.abs(box.x - chip.x) < 1;
     })
@@ -489,7 +489,7 @@ test("tablet shell and icon-only microphone; each chip toggles its own anchored 
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect
     .poll(async () => {
-      const chip = (await first.locator(".ic-sentence-token-face").boundingBox())!,
+      const chip = (await first.locator("xpath=ancestor::*[contains(@class,'ic-chip-surface')][1]").boundingBox())!,
         box = (await popup.boundingBox())!;
       return (
         Math.abs(box.x - chip.x) < 1 &&
@@ -500,7 +500,7 @@ test("tablet shell and icon-only microphone; each chip toggles its own anchored 
   await page.locator(".wb-home").evaluate((el) => (el.scrollTop += 60));
   await expect
     .poll(async () => {
-      const chip = (await first.locator(".ic-sentence-token-face").boundingBox())!,
+      const chip = (await first.locator("xpath=ancestor::*[contains(@class,'ic-chip-surface')][1]").boundingBox())!,
         box = (await popup.boundingBox())!;
       return Math.abs(box.y - chip.y - chip.height - 8) < 1;
     })

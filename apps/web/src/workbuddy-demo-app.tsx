@@ -5,7 +5,6 @@ import {
   CameraCapture,
 } from "@mobile-input/controls";
 import {
-  newDemoState,
   editDemoText as parseDemoText,
 } from "../../../packages/core/workbuddy-demo-state";
 import { uiText, setUILanguage } from "./i18n";
@@ -34,7 +33,6 @@ export function WorkbuddyDemoApp() {
     setSettingsOpen,
     showDebugControls,
     toggleDebugControls,
-    jobs,
     state,
     latest,
     collapsed,
@@ -57,6 +55,8 @@ export function WorkbuddyDemoApp() {
     setPreview,
     clearOpen,
     setClearOpen,
+    clearing,
+    clearDemoData,
     busy,
     picker,
     speech,
@@ -89,16 +89,31 @@ export function WorkbuddyDemoApp() {
 
   const artifact = latestRequest?.artifacts?.find((a) => a.poster);
   const poster = artifact?.poster;
+  const settings = (
+<XiaoyiSettings
+            settingsOpen={settingsOpen}
+            setSettingsOpen={setSettingsOpen}
+            language={language}
+            onLanguage={(value) => {
+              speech.current?.cancel();
+              speechBinding.current = null;
+              setUILanguage(value === "en" ? "en" : "zh-CN");
+            }}
+            showDebugControls={showDebugControls}
+            toggleDebugControls={toggleDebugControls}
+          />
+  );
 
   return (
     <WidgetProvider language={language} translate={uiText} assetBase="./input-controls">
       <XiaoyiWorkShell
-        collapsed={poster ? false : collapsed}
+        collapsed={collapsed}
         sidebar={
           <XiaoyiSidebar
+            settings={poster ? settings : null}
             state={state}
             draft={draft}
-            collapsed={poster ? false : collapsed}
+            collapsed={collapsed}
             setCollapsed={setCollapsed}
             searchOpen={searchOpen}
             setSearchOpen={setSearchOpen}
@@ -117,20 +132,7 @@ export function WorkbuddyDemoApp() {
             }}
           />
         }
-        settings={
-          <XiaoyiSettings
-            settingsOpen={settingsOpen}
-            setSettingsOpen={setSettingsOpen}
-            language={language}
-            onLanguage={(value) => {
-              speech.current?.cancel();
-              speechBinding.current = null;
-              setUILanguage(value === "en" ? "en" : "zh-CN");
-            }}
-            showDebugControls={showDebugControls}
-            toggleDebugControls={toggleDebugControls}
-          />
-        }
+        settings={poster ? null : settings}
         overlays={
           <>
             <input
@@ -217,24 +219,15 @@ export function WorkbuddyDemoApp() {
               >
                 <section className="demo-confirm">
                   <h2>{uiText("清理这份演示？")}</h2>
-                  <p>{uiText("将删除本页的草稿、材料和发送记录。")}</p>
+                  <p>{uiText("将删除草稿、材料和编辑记录，保留「生成推广海报」入口并恢复初始海报。")}</p>
                   <div>
-                    <button autoFocus onClick={() => setClearOpen(false)}>
+                    <button autoFocus disabled={clearing} onClick={() => setClearOpen(false)}>
                       {uiText("保留")}
                     </button>
                     <button
                       className="demo-primary"
-                      onClick={() => {
-                        for (const controller of jobs.current.values())
-                          controller.abort();
-                        jobs.current.clear();
-                        commit(newDemoState());
-                        setPanel(null);
-                        setPreview(null);
-                        setCamera(null);
-                        setClearOpen(false);
-                        setAddMenu(false);
-                      }}
+                      disabled={clearing}
+                      onClick={() => void clearDemoData()}
                     >
                       {uiText("清理演示数据")}
                     </button>
@@ -249,6 +242,7 @@ export function WorkbuddyDemoApp() {
           <PosterEditor
             key={artifact.id}
             poster={poster}
+                name={draft.title || artifact.title}
             change={(modify) => update(draft.id, (d) => ({
               ...d,
               requests: d.requests.map((request) => request.id === latestRequest.id
@@ -289,7 +283,8 @@ export function WorkbuddyDemoApp() {
           />
         ) : (
           <XiaoyiHome
-            panel={panel}
+            key={draft.id}
+            readyToFill={model.phase === "idle" && Boolean(draft.controls?.length || draft.parameters.length)}
             composer={composer}
             onPrompt={(prompt) =>
               void afterSpeech(() =>

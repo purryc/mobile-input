@@ -1,4 +1,74 @@
+# Current development source backup · 2026-12-02
+
+- User authorizes committing and pushing the accumulated Xiaoyi Work poster development source to `origin/codex/xiaoyi-poster-editor`. This supersedes earlier local-only wording for this source backup. Preserve main, other worktrees and all original media. Include required local controls archives, assets, tests and progress documentation; exclude recordings, private captures, credentials and generated build output. No deployment or main merge in this update.
+
+# Poster Live and push-to-talk · 2026-12-01
+
+- Selling-point captions generated from local source files must be at most eight visible characters each, grounded in source evidence. Do not squeeze glyph widths to fit. Fit text with a uniform font size; keep icons and unrelated poster content intact. Verify the recorded prompt bar fully fits the viewport and the visible recording window. Keep a 32px bottom safe margin on the canvas-docked Live composer.
+
+- Latest walkthrough scope: 1440×1024 at 30 fps, all four commands use Live and the user’s exported original Voice Memos audio. Show semantic title rewrite to 折叠屏敞开用, resolved red chip followed by manual color adjustment, actual local PDF analysis changing only three captions, and hover-targeted real screenshot/subject adoption. This cut excludes PTT, sketch and undo demonstrations. Keep isolated browser data and a silent master, preserve original audio and prior deliverables, disclose timed simulated ASR separately from actual Gemini and local segmentation.
+
+- Walkthrough delivery: record the current real editor in an isolated browser profile, preserving the user's tasks. Keep a silent high-resolution master for the user's voiceover, a timing/narration guide, and an editable local ChatCut project. Include the full screenshot-to-product-adoption flow and independent undo/redo. Scripted ASR may drive visible dictation but must be disclosed in delivery notes; do not fake screenshot segmentation or generated results. Keep recorder/evidence under `artifacts/workbuddy-demo/poster`, final files under the existing `Demo` directory with a new descriptive name; preserve older deliverables.
+
+- Show the bound object as a removable shared chip above the transcript in the fixed bottom composer. PTT binds and displays the hovered target at keydown; Live binds the hovered target at the first nonempty transcript of each utterance, falling back to selection only outside an object. Hover alone does not select or change the chip, movement during an utterance does not retarget it, and explicit semantic targets override the displayed target. Removing the chip cancels pending voice submission and unbinds without deleting the object.
+
+- Space push-to-talk follows explicit canvas pointer intent even when focus remains on a previously used composer or chip. Moving over the poster makes it the shortcut target; focusing/typing in a field, operating a widget or leaving the poster restores normal Space behavior. Suppress repeated held-Space default actions, lock the object at keydown and submit once on keyup. Keep Live exclusion, IME/modifier guards and blur cancellation. Verify real keyboard events separately from simulated ASR.
+
+- Clearing demo data keeps a fresh `生成推广海报` task backed by the original template. Remove all previous edits, history, conversation follow-ups, materials and drafts; retain only the initial generation request/result. Reset transient editor state by replacing the artifact identity. Prepare the fresh template before discarding data so a template-load failure leaves existing tasks intact.
+
+- Color edits with a resolved value finish as a collapsed color chip across Live, push-to-talk, typed and external-dictation submission. Clicking the chip opens the existing color widget; confirming collapses it again, including confirmation of the unchanged value. Requests missing a color still open the picker. This completion-based rule supersedes automatic color widget expansion and the previous internal-voice-only exception; preserve material workflows.
+
+- Sidebar follow-up: provide a saved, ready-to-edit task named `生成推广海报`. Reuse an existing poster task and its edits when available; otherwise seed the existing local template. Keep the active draft, task history and default collapsed conversation. This supersedes the earlier no-direct-entry rule for this specific task shortcut. No external generation, push or deployment.
+
+- Local selling-point sources use the shared DocumentWidget. The user chooses and confirms PDF/TXT/Markdown before Gemini reads the material; apply grounded captions directly, without a text widget. Explicit row requests affect only that row; broad left-side selling-point requests affect the three captions. Preserve icon/style layers and per-object undo. Missing evidence, cancellation, target changes and stale responses must not overwrite the poster. Keep source filename and quoted evidence in the task receipt. No automatic filesystem selection, push or deployment.
+
+- Text-content edits apply directly, including selling-point captions and titles. There is no text widget to open after a text edit. Text history chips select their object and focus the existing bottom composer; keep history and undo. Only actual supported parameter/material widgets open beside objects.
+
+- This revision supersedes pointer-following transcripts and left-Command voice shortcuts in the poster editor only. Keep one bottom composer. Live listens continuously and commits complete final clauses after 800 ms of quiet; Space records only while held and submits once on release. Focus loss cancels submission and retains the unsent transcript.
+- Hover previews only. Click or an explicit spoken target selects an object. Bind each utterance to its originating target; moving the pointer cannot retarget it. Keep the selected action chip and its widget until explicit dismissal or target switch. Use the shared controls and existing per-object history.
+- Preserve the dirty poster worktree and all other product flows. No push or deployment. Record browser fixture evidence separately from real microphone evidence under artifacts/workbuddy-demo/poster.
+
+# Local scanner revision
+
+- Use the shared 1.8.3 scanner for both composers. In the local film show the real shutter and adopted attachment with one edit. Frame the complete filling sequence using the actual widget bounds and the laptop screen center.
+
+# Xiaoyi Work widget framing
+
+- Show the attachment strip only for adopted materials. Frame the visible content with camera margins; preserve the normal empty-composer padding in both Web and film. Transition directly from dictation to widget framing.
+
+- Frame the composer and the space below its chips together when entering the filling stage. Opening, switching and closing widgets must preserve the reader’s position. Use the same framing throughout the recorded interaction. Keep the previous film and editable project.
+
+# Xiaoyi Work capability recommendations
+
+- Home and result composers show expert, skill and connector bindings in one capability row. Preserve raw prose and draft ownership. New inferred capabilities wait for the entire dictation to end or typed input to settle; other controls retain their timing. Keep the original ChatCut timeline and source film intact.
+
 # Desktop poster editing prototype
+
+- Keep the three feature badges separate from the initial poster plate and generated backgrounds. Share the same vector artwork between the generated preview and editor. All three backings use the same smooth theme gradient; replacing a pictogram does not repaint the surrounding background.
+
+- Confirmed sketch workflow: open the shared sketchpad for layout or insertion requests, then place editable strokes on the poster before invoking Gemini. Keep object-local history, editable layers and bottom-anchored status. Explicit color edits apply immediately and keep their widget available until the user acts. On passive hover show the current adopted color with the shared action chip, without a target-name label. Center canvas actions and use a dark three-dot pointer trigger. Feature pictograms change independently of their circular backing; all three backings follow the applied background theme. An empty location can anchor an addition.
+
+- The right-hand steps card owns completed edits, re-editing and per-object undo/redo. Keep each entry on one line, with its name and shared chip next to each other and the history action at the end. Canvas hover shows only the pointed outline and an ellipsis. Click locks a target; left Command toggles dictation on double tap or starts push-to-talk on hold. Use the shared 1.8.1 controls across this Web prototype; keep QA in the existing poster evidence directory.
+
+- For pre-conversation tasks, show the saved poster and a factual restoration receipt in chat. Keep historical action logs available without attributing invented replies to the agent. Persist new clarification replies alongside the request.
+
+- Follow the 02:04 app recording for the task conversation, artifact header and panel proportions. Share one input across chat, canvas and pointer. Persist factual edit receipts, keep Gemini Q&A read-only and scope responses to the originating poster.
+
+- Dragging on the poster selects a region and its intersecting objects. Keep drafts scoped to the selected objects or region. Reuse the local edit parser and per-object history for supported group edits.
+
+- In pointer mode show typed and dictated words only in the floating editor. Keep unsent drafts scoped to their target in the active poster. Use one send path for the button and Enter, and keep a running recording bound to its original target. Keep the full docked prompt bar and microphone in place, with a blank text area during pointer input. Record real pointer targeting and verify the object-specific result.
+
+- Keep every printed content region separately addressable. Direct typography and badge edits share object history; existing product replacement requires adoption. A new background is a cancellable Gemini-only generation from a clean plate, saved with the task upon success. Never commit a flat substitute on failure. The pointer input returns on the first move outside paper or a real control; follow the reference panel toggle at 02:04.
+
+- Preview a resolved semantic target during input, including the independent textured background. Keep each interactive chip above its widget with an 8px gap; retain one input and recording session with both the full bottom bar and a canvas pointer affordance.
+
+- Resolve explicit poster object names before prior focus, narrow unnumbered feature groups to matching rows, and anchor product screenshot review to the resolved image. Only adoption writes new product pixels.
+
+- Resolve colour edits at the actual object: show its Hover-style contour, then an anchored swatch and the shared picker. Typed and external input wait for Send or Enter outside IME composition; internal speech uses final clauses. Verify visible order, history and independent input paths.
+
+- Route poster commands by target, property and value before writing copy. Keep local recommendation rules separate from UI and actions, preserve template pixels on undo, and verify style edits and palette history with the real shared widgets. Store poster QA under artifacts/workbuddy-demo/poster.
+
+- Keep a single mounted text field and dictation session across bottom/pointer positions. The fixed template owns six independent feature targets (three icon/caption pairs); keep original pixels on undo, per-object history and old task compatibility. Pointer motion is presentation only. Verify pointer handoff, typed and simulated voice paths in poster QA.
 
 - Work in codex/xiaoyi-poster-editor from 877674d. Enter the editor through a poster request sent from Xiaoyi Home. Keep conversation collapsed on entry.
 - Keep the poster feature under apps/web/src/poster and original design assets under apps/web/public/assets/xiaoyi-work/poster. Keep the local foreground service in scripts. Verify capture and dictation separately from browser fixtures. Put QA in artifacts/workbuddy-demo/poster.
@@ -6,7 +76,7 @@
 
 # Xiaoyi shared-controls adoption
 
-- Consume the exact 1.7.1 library archive built at 6c5ac88. Open an explicitly invoked camera chip in Photo or Document Scan mode, adopt only confirmed material and keep its removable filename in the originating draft. Passive previews must wait for user interaction. Keep the workspace adapter for screen capture.
+- Consume the released 1.8.1 library archive in this Web branch. Open an explicitly invoked camera chip in Photo or Document Scan mode, adopt only confirmed material and keep its removable filename in the originating draft. Passive previews must wait for user interaction. Keep the workspace adapter for screen capture.
 
 - The 13 shared React widgets, styles and assets are authored in packages/input-controls. Xiaoyi consumes a pinned installable package. Its draft, capture services, recommendation rules, dictation and polish belong to the Web host.
 - Mobile Input retains its current UI and device contracts. Record future integration points in docs/shared-controls-maintenance.md. Keep standalone builds and tests independent.

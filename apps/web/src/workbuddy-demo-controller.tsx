@@ -4,6 +4,7 @@ import { useDemoRecommendations } from "./workbuddy-demo-recommendations";
 import { useDemoPolish } from "./workbuddy-demo-polish";
 import { runDemoGeneration } from "./workbuddy-demo-api";
 import { loadDemo, saveDemo } from "./workbuddy-demo-storage";
+import {ensureSavedPosterTask} from './poster/savedPosterTask';
 import type { TextInputHandle } from "./text-input-handle";
 import {
   BrowserDictation,
@@ -93,6 +94,8 @@ export function useWorkbuddyDemoController() {
     ),
     [preview, setPreview] = useState<DemoMaterial | null>(null),
     [clearOpen, setClearOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const clearingRef = useRef(false);
   const [drawing, setDrawing] = useState(false),
     [busy, setBusy] = useState(false),
     [sent, setSent] = useState(false);
@@ -142,13 +145,41 @@ export function useWorkbuddyDemoController() {
       drafts: current.drafts.map((d) => (d.id === owner ? change(d) : d)),
     });
   }
+  async function clearDemoData() {
+    if (clearingRef.current) return;
+    clearingRef.current = true;
+    setClearing(true);
+    try {
+      const fresh = await ensureSavedPosterTask(newDemoState());
+      for (const controller of jobs.current.values()) controller.abort();
+      jobs.current.clear();
+      speechBinding.current = null;
+      speech.current?.cancel();
+      commit(fresh);
+      setPanel(null);
+      setPreview(null);
+      setCamera(null);
+      setClearOpen(false);
+      setAddMenu(false);
+      setSearch("");
+      setError("");
+    } catch {
+      report("海报初始化失败，演示数据已保留，请重试。");
+    } finally {
+      clearingRef.current = false;
+      setClearing(false);
+    }
+  }
   useEffect(() => {
     let alive = true;
     void loadDemo()
-      .then((value) => {
+      .then(async (value) => {
+        let restored=value;
+        try { restored=await ensureSavedPosterTask(value); }
+        catch { if(alive)report("推广海报素材未能加载，请刷新后重试。"); }
         if (alive) {
-          latest.current = value;
-          setState(value);
+          if(restored!==value)commit(restored);
+          else {latest.current=value;setState(value);}
         }
       })
       .catch(() => {
@@ -353,11 +384,11 @@ export function useWorkbuddyDemoController() {
         } else
           report(
             language === "en"
-              ? "Write a request first; relevant polishing options appear below it."
-              : "先描述任务，适用的润色选项会出现在文字下方。",
+              ? "Write a request first; then choose a polishing action."
+              : "先描述任务，即可选择润色操作。",
           );
       }
-      setPanel(null);
+      setPanel({ kind, scope: "全文" });
       setAddMenu(false);
       return;
     }
@@ -676,11 +707,12 @@ export function useWorkbuddyDemoController() {
       const ctx = canvas.getContext("2d")!;
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = "#146c64";
       ctx.lineWidth = 3;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       for (const stroke of strokes) {
+        const ink = stroke[0]?.[2] ?? 0x146c64;
+        ctx.strokeStyle = "#" + ink.toString(16).padStart(6, "0");
         ctx.beginPath();
         stroke.forEach(([x, y], i) =>
           i
@@ -935,6 +967,8 @@ export function useWorkbuddyDemoController() {
     setPreview,
     clearOpen,
     setClearOpen,
+    clearing,
+    clearDemoData,
     drawing,
     setDrawing,
     busy,

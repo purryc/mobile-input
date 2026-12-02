@@ -2,7 +2,7 @@ import {test, expect} from '@playwright/test';
 import {demoScenarios} from '../packages/core/workbuddy-demo-scenarios';
 const editor=(page:any)=>page.locator('.wb-sentence-composer');
 const recommended=(page:any)=>page.locator('.ic-sentence-token-capsule[data-origin="recommended"]:not([data-preparing])');
-async function open(page:any){await page.goto('/?controls=all&debug=1&language=zh');await expect(editor(page)).toBeVisible();await page.clock.install();}
+async function open(page:any){await page.goto('/?controls=all&debug=1&language=zh');await expect(editor(page)).toBeVisible();const start=Date.now();await page.clock.install({time:new Date(start)});await page.clock.pauseAt(new Date(start+1000));}
 for(const scenario of demoScenarios)test('pause and source-only copy '+scenario.id,async({page})=>{
  await open(page);await editor(page).fill(scenario.text);
  await page.clock.runFor(999);await expect(recommended(page)).toHaveCount(0);
@@ -10,9 +10,10 @@ for(const scenario of demoScenarios)test('pause and source-only copy '+scenario.
  const pending=page.locator('[data-preparing="true"]');
  const expected=scenario.id==='explicit'?0:scenario.id==='mixed'?3:15;
  await expect(pending).toHaveCount(expected?1:0);
- const loadingWidth=expected?(await pending.first().boundingBox())!.width:0;
- await page.clock.runFor(399);await expect(recommended(page)).toHaveCount(expected?1:0);
- if(expected)await expect.poll(async()=>(await recommended(page).first().boundingBox())?.width).toBe(loadingWidth);
+ const abilityCount=scenario.id==='explicit'?0:scenario.id==='mixed'?1:3;
+ await expect(page.locator('.demo-capabilities [data-origin=recommended].ic-sentence-token')).toHaveCount(abilityCount?1:0);
+ await page.clock.runFor(399);
+ await expect(recommended(page)).toHaveCount((expected?1:0)+Math.min(2,abilityCount));
  await page.clock.runFor(Math.max(0,expected-1)*220);
  await expect(pending).toHaveCount(0);await expect(recommended(page)).toHaveCount(expected);
  expect(await editor(page).textContent()).not.toContain('（推荐');
@@ -148,8 +149,8 @@ test('successive IME rounds continue after a newly rendered chip and preserve ma
   await dictate(second);
   await expect(box).toHaveAttribute('data-value', first + second);
   await page.clock.runFor(2100);
-  await expect(box.locator('.ic-sentence-token[data-kind="skills"]')).toBeVisible();
-  await expect(box.locator('.ic-sentence-token[data-kind="expert"]')).toBeVisible();
+  await expect(page.locator('.demo-capabilities .ic-sentence-token[data-kind="skills"]')).toBeVisible();
+  await expect(page.locator('.demo-capabilities .ic-sentence-token[data-kind="expert"]')).toBeVisible();
   const third = '。先讲产品价值。';
   await dictate(third);
   await expect(box).toHaveAttribute('data-value', first + second + third);
@@ -159,4 +160,65 @@ test('successive IME rounds continue after a newly rendered chip and preserve ma
   });
   await dictate('请帮忙。');
   await expect(box).toHaveAttribute('data-value', '请帮忙。' + first + second + third);
+});
+
+test('capabilities belong below prose and wait for the whole dictation or the last typed edit',async({page})=>{
+ await page.addInitScript(()=>{(window as any).SpeechRecognition=class{onstart:any;onend:any;onresult:any;start(){(window as any).engine=this;this.onstart?.()}stop(){this.onend?.()}abort(){}}});
+ await open(page);
+ const row=page.locator('.demo-capabilities'), prompt='我想做一个简短的演讲报告，介绍今年要发布的产品。';
+ await page.locator('.demo-voice').click();
+ await page.evaluate(t=>(window as any).engine.onresult({results:[{0:{transcript:t},isFinal:true}]}),prompt);
+ await expect(editor(page)).toHaveAttribute('data-value',prompt);
+ await page.clock.runFor(4500);await expect(row).toHaveCount(0);
+ await expect(editor(page).locator('[data-kind=duration]')).toContainText('10分钟');
+ await page.locator('.demo-voice').click();
+ await page.clock.runFor(999);await expect(row).toHaveCount(0);
+ await page.clock.runFor(1);await expect(row.locator('.ic-sentence-token')).toHaveCount(1);
+ await page.clock.runFor(220);await expect(row.locator('.ic-sentence-token')).toHaveCount(2);
+ await expect(editor(page).locator('[data-kind=skills],[data-kind=expert]')).toHaveCount(0);
+ const expert=row.locator('[data-kind=expert]');await expert.click();
+ await expect(page.locator('.demo-widget-wrap')).toHaveAttribute('data-anchor',(await expert.getAttribute('data-parameter-id'))!);
+ await page.keyboard.press('Escape');await row.getByRole('button',{name:'移除 演示设计专家'}).click();
+ await page.clock.runFor(3000);await page.reload();await expect(row.locator('[data-kind=skills]')).toBeVisible();await expect(expert).toHaveCount(0);
+ await page.getByRole('button',{name:'新建演示',exact:true}).click();await editor(page).fill(prompt);await page.clock.runFor(750);
+ await editor(page).fill(prompt+'继续');await page.clock.runFor(999);await expect(row).toHaveCount(0);
+ await page.clock.runFor(222);await expect(row.locator('.ic-sentence-token')).toHaveCount(2);
+ await editor(page).fill('使用演示设计专家，选择演示文稿制作技能，上下文来源选择ima知识库。');
+ await expect(row.locator('.ic-sentence-token[data-origin=explicit]')).toHaveCount(3);
+ await expect(editor(page)).toHaveText('使用演示设计专家，选择演示文稿制作技能，上下文来源选择ima知识库。');
+});
+
+test('a send before the capability row appears freezes only the authored request', async ({page}) => {
+  const prompt = '我想做一个简短的演讲报告，介绍今年要发布的产品。';
+  await open(page);
+  await page.route('**/api/workbuddy-demo/generate', route => route.fulfill({
+    contentType:'application/x-ndjson', body:'{"done":true}\n'
+  }));
+  await editor(page).fill(prompt);
+  await page.clock.runFor(900);
+  await expect(page.locator('.demo-capabilities')).toHaveCount(0);
+  const sent = page.waitForRequest(req => req.url().endsWith('/api/workbuddy-demo/generate'));
+  await page.locator('.demo-send').click();
+  const payload = (await sent).postDataJSON();
+  expect(payload.text).toBe(prompt);
+  expect(payload.parameters).toEqual([]);
+  await page.clock.runFor(3000);
+  await expect(page.locator('.demo-capabilities')).toHaveCount(0);
+});
+
+test('a connector recommendation can be edited in its row without rewriting the prompt', async ({page}) => {
+  const prompt = '希望参考已连接资料来源中的产品知识。';
+  await open(page);
+  await editor(page).fill(prompt);
+  await page.clock.runFor(1300);
+  const chip = page.locator('.demo-capabilities .ic-sentence-token[data-kind=connectors]');
+  await expect(chip).toHaveAttribute('data-origin','recommended');
+  await chip.click();
+  const choice = page.locator('.demo-widget-wrap .ic-demo-control-option[aria-pressed=false]').first();
+  const label = await choice.getAttribute('aria-label');
+  await choice.click();
+  await page.getByRole('button',{name:'确认',exact:true}).click();
+  await expect(chip).toContainText(label!);
+  await expect(chip).toHaveAttribute('data-origin','manual');
+  await expect(editor(page)).toHaveText(prompt);
 });

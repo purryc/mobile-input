@@ -7,7 +7,12 @@ import {
 } from '../../../packages/core/workbuddy-demo-state';
 import type {DemoControlBinding} from '../../../packages/core/workbuddy-demo-controls';
 
+export function isAgentCapability(kind: DemoControlBinding["kind"]): kind is "expert" | "skills" | "connectors" {
+  return kind === "expert" || kind === "skills" || kind === "connectors";
+}
+
 type ScheduledEntry = {
+  capabilityText?: string;
   id: string;
   prepTimer: ReturnType<typeof setTimeout>;
   revealTimer: ReturnType<typeof setTimeout>;
@@ -15,9 +20,8 @@ type ScheduledEntry = {
 
 /**
  * Progressive per-candidate recommendation scheduler.
- * Candidates whose trigger phrase has already been spoken or typed begin their
- * 1000ms stabilization and 400ms reveal cycle immediately in source order,
- * without waiting for the entire paragraph or dictation session to end.
+ * Inline parameters stabilize independently by trigger phrase. Agent capabilities
+ * wait for the whole dictation to end and the complete draft to settle.
  */
 export function useDemoRecommendations(
   draft: DemoDraft | undefined,
@@ -111,7 +115,7 @@ export function useDemoRecommendations(
       return;
     }
 
-    const candidates = pendingDemoRecommendations(draft);
+    const candidates = pendingDemoRecommendations(draft).filter(c => !recording || !isAgentCapability(c.kind));
     const byIdentity = new Map(
       candidates.map(c => [recommendationIdentity(c), c]),
     );
@@ -119,7 +123,7 @@ export function useDemoRecommendations(
     // Prune any previously scheduled candidate that is no longer valid in the current text
     const removedIds = new Set<string>();
     for (const [identity, entry] of scheduled.current.entries()) {
-      if (!byIdentity.has(identity)) {
+      if (!byIdentity.has(identity) || (entry.capabilityText !== undefined && entry.capabilityText !== draft.text)) {
         clearTimeout(entry.prepTimer);
         clearTimeout(entry.revealTimer);
         scheduled.current.delete(identity);
@@ -155,14 +159,17 @@ export function useDemoRecommendations(
     const ownerId = draft.id;
     const version = generation.current;
     let newIndex = 0;
+    let capabilityIndex = 0;
 
     for (const candidate of candidates) {
       const identity = recommendationIdentity(candidate);
       if (scheduled.current.has(identity)) continue;
 
-      const slot = newIndex++;
+      const capability = isAgentCapability(candidate.kind);
+      const slot = capability ? capabilityIndex++ : newIndex++;
       const isStillValid = () =>
         version === generation.current &&
+        (!capability || (!latest.current.recording && latest.current.draft?.text === draft.text)) &&
         !document.hidden &&
         latest.current.draft?.id === ownerId &&
         pendingDemoRecommendations(latest.current.draft).some(
@@ -170,7 +177,7 @@ export function useDemoRecommendations(
         );
 
       const prepTimer = setTimeout(() => {
-        if (!isStillValid()) return;
+        if (capability || !isStillValid()) return;
         const fresh =
           pendingDemoRecommendations(latest.current.draft!).find(
             c => recommendationIdentity(c) === identity,
@@ -204,10 +211,11 @@ export function useDemoRecommendations(
               }
             : null,
         );
-      }, 1400 + slot * 220);
+      }, (capability ? 1000 : 1400) + slot * 220);
 
       scheduled.current.set(identity, {
         id: candidate.id,
+        capabilityText: capability ? draft.text : undefined,
         prepTimer,
         revealTimer,
       });

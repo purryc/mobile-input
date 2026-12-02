@@ -11,12 +11,13 @@ import {
   ImagePlus,
 } from "lucide-react";
 import { uiText } from "./i18n";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type {
   DemoState,
   DemoDraft,
 } from "../../../packages/core/workbuddy-demo-state";
 interface SidebarProps {
+  settings?: ReactNode;
   state: DemoState;
   draft: DemoDraft;
   collapsed: boolean;
@@ -35,6 +36,7 @@ interface SidebarProps {
   onClear: () => void;
 }
 export function XiaoyiSidebar({
+  settings,
   state,
   draft,
   collapsed,
@@ -104,7 +106,7 @@ export function XiaoyiSidebar({
             .filter(
               (d) =>
                 !search ||
-                (d.text.trim() || d.requests[0]?.text || "").includes(search),
+                (d.title || d.text.trim() || d.requests[0]?.text || "").includes(search),
             )
             .map((d) => (
               <div
@@ -123,7 +125,7 @@ export function XiaoyiSidebar({
                   }
                 >
                   <span>
-                    {d.requests[0]?.artifacts?.find(a => a.poster)?.title || (d.text.trim() || d.requests[0]?.text?.trim() || "").slice(
+                    {d.title || d.requests[0]?.artifacts?.find(a => a.poster)?.title || (d.text.trim() || d.requests[0]?.text?.trim() || "").slice(
                       0,
                       24,
                     ) || uiText("新建任务")}
@@ -145,6 +147,7 @@ export function XiaoyiSidebar({
         </div>
       </div>
       <footer>
+        {settings}
         <span className="wb-account">
           <img src="./assets/xiaoyi-work/logo.png" alt="" />
           {uiText("小艺Work")}
@@ -248,16 +251,40 @@ export function XiaoyiSettings({
   );
 }
 export function XiaoyiHome({
-  panel,
+  readyToFill,
   composer,
   onPrompt,
 }: {
-  panel: unknown;
+  readyToFill: boolean;
   composer: ReactNode;
   onPrompt: (text: string) => void;
 }) {
+  const home = useRef<HTMLDivElement>(null);
+  const framed = useRef(false);
+  useLayoutEffect(() => {
+    const view = home.current;
+    if (!readyToFill || !view || framed.current) return;
+    const composer = view.querySelector(".demo-composer");
+    if (!composer) return;
+    // Frame the chip rows once, including room for their panels.
+    const chips = [...composer.querySelectorAll<HTMLElement>(".ic-sentence-token")];
+    if (!chips.length) return;
+    const panelDepth = (kind?: string) => {
+      if (kind === "scanner") return 454;
+      if (kind === "duration") return 248;
+      if (kind === "capture") return 192;
+      return 416;
+    };
+    const start = Math.min(...chips.map(chip => chip.getBoundingClientRect().top));
+    const bottom = Math.max(composer.getBoundingClientRect().bottom,
+      ...chips.map(chip => chip.getBoundingClientRect().bottom + 8 + panelDepth(chip.dataset.kind)));
+    const height = bottom - start;
+    const margin = Math.max(16, (view.clientHeight - height) / 2);
+    view.scrollTop += start - view.getBoundingClientRect().top - margin;
+    framed.current = true;
+  }, [readyToFill]);
   return (
-    <div className={"wb-home" + (panel ? " has-open-widget" : "")}>
+    <div ref={home} className="wb-home">
       <div className="xiaoyi-mascot" role="img" aria-label={uiText("小艺形象")}>
         <img src="./assets/xiaoyi-work/client-poster.webp" alt="" />
       </div>
