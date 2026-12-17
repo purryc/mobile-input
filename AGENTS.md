@@ -1,3 +1,26 @@
+# PPT Live source sync · 2026-12-17
+
+- The user requested a GitHub update for the current PPT Live work on `codex/xiaoyi-poster-editor`. This supersedes the local-only scope below for this source sync. Include runtime assets, tests and the handoff guide. Keep walkthrough recordings, narration, local reference documents and generated outputs outside Git. Leave main and deployments unchanged.
+
+# Batch presentation title styling · 2026-12-07
+
+- Support explicit all-page main-title color/font commands and combined instructions. Match only text objects with role `title`; subtitles, captions and body remain unchanged. Reuse the installed shared FontWidget and preserve collapsed adopted chips.
+- Persist each batch as one atomic transaction with stable owner keys, field scope and shared undo/redo. Refuse stale/partial transaction application; undo later edits on the same targets before the older batch. Preserve independent edits on other objects. Manual batch widget adjustments retain scope and create a new transaction only when values change.
+- Validate combined Live/typed commands, shared font selection, cancellation, no-ops, scoped history, refresh, cross-page/version races and isolated non-title values. Local branch only; no push/deployment.
+
+# Four-page dark product deck redesign · 2026-12-07
+
+- Redesign the four editable slides from the dated 2026-11-02 product PDF and source presentation: graphite, warm white, restrained red; source facts and scenario illustrations stay distinguishable. Preserve Live, shared widgets and poster tasks. Local only; no push/deploy.
+- Keep page/object IDs stable; add semantic groups, aliases and presentation styles. Version the template independently; retain a pre-upgrade snapshot and every user revision, refreshing only unchanged seed values and geometry. Text/icon/image/background remain separate layers.
+- Source assets belong in the existing public Xiaoyi asset tree, design/content evidence and full-size previews in artifacts/workbuddy-demo/poster/live-deck-*; extend the existing handoff document. Validate editable semantic regions, real file grounding, capture fixtures, responsive layouts, history migration and source qualifiers.
+
+# Multi-page Live presentation editor · 2026-12-07
+
+- Add a separate saved `编辑产品演示 PPT` task with four editable 16:9 product slides. Preserve the poster task and existing user data. Keep this work local on codex/xiaoyi-poster-editor; no push, merge or deployment.
+- Put presentation-specific UI in apps/web/src/presentation and its versioned object/history model in packages/core. Share the established voice session, widgets and capture services; keep stable task/page/object ownership through navigation and async work. One fixed composer, collapsed adopted color chip, direct text edits, explicit material adoption.
+- Each new UI directory holds TSX, scoped CSS and seed adapters only; tests remain in tests or packages/core. Save QA under existing artifacts/workbuddy-demo/poster with live-deck prefixes; no media in source. Seed once and reset both template entries only on user-requested demo clearing.
+- Validate four pages, cross-page voice, independent history, file grounding, capture cancellation/adoption and responsive positioning. Distinguish fixture ASR/model/capture evidence from live services. No PPTX import/export in this iteration.
+
 # Current development source backup · 2026-12-02
 
 - User authorizes committing and pushing the accumulated Xiaoyi Work poster development source to `origin/codex/xiaoyi-poster-editor`. This supersedes earlier local-only wording for this source backup. Preserve main, other worktrees and all original media. Include required local controls archives, assets, tests and progress documentation; exclude recordings, private captures, credentials and generated build output. No deployment or main merge in this update.

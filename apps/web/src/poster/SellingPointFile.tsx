@@ -2,8 +2,8 @@ import {useEffect, useRef, useState} from 'react';
 import {AuxiliaryPanel, DocumentWidget} from '@mobile-input/controls';
 import type {CaptionTarget, SourcedCaption} from '../../../../packages/core/poster-file-source';
 
-export function SellingPointFile({prompt, targets, close, adopted, status}: {
-  prompt: string; targets: CaptionTarget[]; close:()=>void;
+export function SellingPointFile({prompt, targets, close, adopted, status, includeDescriptions = false}: {
+  prompt: string; targets: CaptionTarget[]; includeDescriptions?: boolean; close:()=>void;
   adopted:(rows:SourcedCaption[],name:string)=>void; status:(text:string)=>void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
@@ -29,7 +29,7 @@ export function SellingPointFile({prompt, targets, close, adopted, status}: {
       if(controller.signal.aborted)return;
       const response=await fetch('/api/workbuddy-demo/poster-selling-points',{
         method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
-        body:JSON.stringify({prompt,targets,file:{name:file.name,mime:/\.pdf$/i.test(file.name)?'application/pdf':'text/plain',data:btoa(binary)}}),
+        body:JSON.stringify({prompt,targets,includeDescriptions,file:{name:file.name,mime:/\.pdf$/i.test(file.name)?'application/pdf':'text/plain',data:btoa(binary)}}),
       });
       const data=await response.json();
       if(!response.ok)throw Error(data.error || '读取失败，请重试。');

@@ -1,5 +1,5 @@
 import { Pencil } from "lucide-react";
-import {InlineChip} from "@mobile-input/controls";
+import { InlineChip } from "@mobile-input/controls";
 import {
   useId,
   useLayoutEffect,
@@ -17,6 +17,7 @@ export function ObjectWidget({
   status,
   paper,
   width = 320,
+  fitPanel = false,
   label,
   kind = "document",
   value,
@@ -32,6 +33,7 @@ export function ObjectWidget({
   status?: string;
   paper: RefObject<HTMLDivElement | null>;
   width?: number;
+  fitPanel?: boolean;
   label: string;
   kind?: string;
   value?: string;
@@ -41,7 +43,7 @@ export function ObjectWidget({
   hidden?: boolean;
   actions?: ReactNode;
   triggerMode?: "chip" | "edit-icon" | "none";
-  onHover?:(over:boolean)=>void;
+  onHover?: (over: boolean) => void;
 }) {
   const root = useRef<HTMLDivElement>(null),
     id = useId();
@@ -57,25 +59,60 @@ export function ObjectWidget({
     }
     focusWasInside.current = false;
   }, [open]);
-  const pos = useObjectPanel(target, paper, root, width, String(open));
+  const pos = useObjectPanel(
+    target,
+    paper,
+    root,
+    width,
+    String(open),
+    fitPanel,
+  );
   return (
     <div
       ref={root}
       className="pe-widget-pair"
-      onPointerEnter={()=>onHover?.(true)} onPointerLeave={()=>onHover?.(false)}
+      onPointerEnter={() => onHover?.(true)}
+      onPointerLeave={() => onHover?.(false)}
       data-owner={target}
       data-open={open}
       style={{ ...pos, visibility: hidden ? "hidden" : undefined }}
     >
       <div className="pe-object-chip-row">
-        {triggerMode !== "none" && <span ref={trigger} data-action={target} className="pe-object-chip-anchor input-controls-theme">
-          {triggerMode === "edit-icon" ? (
-            <button type="button" className="pe-edit-icon" aria-label={"调整" + label} aria-expanded={open} onClick={onToggle}>
-              <Pencil size={15} aria-hidden="true" />
-            </button>
-          ) : <InlineChip token={{id,kind,role:label,phrase:label,label:status ? label+" · "+status : label,value:value ?? label,semanticState:"default-selected"}}
-            expanded={open} controlsId={id} surfaceContext="artifact" onOpen={onToggle}/>}
-        </span>}
+        {triggerMode !== "none" && (
+          <span
+            ref={trigger}
+            data-action={target}
+            className="pe-object-chip-anchor input-controls-theme"
+          >
+            {triggerMode === "edit-icon" ? (
+              <button
+                type="button"
+                className="pe-edit-icon"
+                aria-label={"调整" + label}
+                aria-expanded={open}
+                onClick={onToggle}
+              >
+                <Pencil size={15} aria-hidden="true" />
+              </button>
+            ) : (
+              <InlineChip
+                token={{
+                  id,
+                  kind,
+                  role: label,
+                  phrase: label,
+                  label: status ? label + " · " + status : label,
+                  value: value ?? label,
+                  semanticState: "default-selected",
+                }}
+                expanded={open}
+                controlsId={id}
+                surfaceContext="artifact"
+                onOpen={onToggle}
+              />
+            )}
+          </span>
+        )}
         {actions}
       </div>
       {open && (

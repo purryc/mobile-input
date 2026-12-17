@@ -8,6 +8,7 @@ export function useObjectPanel(
   panel: RefObject<HTMLDivElement | null>,
   preferredWidth: number,
   layoutKey?: string,
+  fitPanel = false,
 ) {
   const [pos, setPos] = useState({
     left: 8,
@@ -20,7 +21,10 @@ export function useObjectPanel(
       popup = panel.current;
     if (!host || !popup) return;
     const stage = host.closest(".pe-stage")!,
-      anchor = host.querySelector('[data-scene-id="'+target+'"],[data-target="'+target+'"]') ?? host;
+      anchor =
+        host.querySelector(
+          '[data-scene-id="' + target + '"],[data-target="' + target + '"]',
+        ) ?? host;
     function layout() {
       const box = anchor!.getBoundingClientRect(),
         canvas = host!.getBoundingClientRect(),
@@ -34,7 +38,15 @@ export function useObjectPanel(
       );
       const floor = area.bottom - 8;
       const height = Math.min(
-        popup!.scrollHeight || 240,
+        fitPanel
+          ? Math.max(
+              popup!.scrollHeight,
+              (popup!.querySelector(".pe-widget-body")?.scrollHeight ?? 0) +
+                (popup!.firstElementChild?.getBoundingClientRect().height ??
+                  0) +
+                8,
+            )
+          : popup!.scrollHeight || 240,
         floor - area.top - 12,
       );
       const beside = right + width + 16 <= area.right;
@@ -53,7 +65,7 @@ export function useObjectPanel(
       const top = Math.max(
         area.top + 8,
         Math.min(
-          floor - (beside ? height : Math.min(height, 160)),
+          floor - (fitPanel || beside ? height : Math.min(height, 160)),
           target === "background"
             ? canvas.top + 12
             : beside
@@ -76,6 +88,6 @@ export function useObjectPanel(
       window.removeEventListener("resize", layout);
       window.removeEventListener("scroll", layout, true);
     };
-  }, [target, preferredWidth, layoutKey, paper, panel]);
+  }, [target, preferredWidth, layoutKey, paper, panel, fitPanel]);
   return pos;
 }

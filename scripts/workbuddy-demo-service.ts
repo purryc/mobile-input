@@ -1,3 +1,4 @@
+import {layoutSlide} from './slide-layout.js';
 import {composePoster} from "./poster-composition.js";
 import {posterSubjects} from "./poster-subject-service.js";
 import { polishDemo, validateDemoPolish, type DemoPolishInput } from "../packages/core/workbuddy-demo-polish.js";
@@ -437,6 +438,7 @@ export function workbuddyDemoMiddleware(
       "/api/workbuddy-demo/poster-question",
       "/api/workbuddy-demo/poster-selling-points",
       "/api/workbuddy-demo/poster-compose",
+      "/api/workbuddy-demo/slide-layout",
     ];
     if (req.method !== "POST" || !generationPaths.includes(path)) {
       res.statusCode = 404;
@@ -479,6 +481,15 @@ export function workbuddyDemoMiddleware(
       body = JSON.parse(Buffer.concat(chunks).toString());
     } catch {
       throw Error("请求格式无效");
+    }
+    if(path.endsWith("/slide-layout")) {
+      if(size>350000)throw Error("草图过大，请精简后重试");
+      active++;
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
+      res.on("close",()=>controller.abort());
+      try {const result=await layoutSlide(body,models,controller.signal);res.setHeader("Content-Type","application/json");res.end(JSON.stringify(result));}
+      finally {clearTimeout(timer);active--;}
+      return;
     }
     if(path.endsWith("/poster-selling-points")){
       if(size > 12 * 1024 * 1024) throw Error("卖点文件过大，请精简后重试。");

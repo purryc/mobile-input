@@ -1,15 +1,15 @@
-.demo-app:has(.pe-editor) {
+.demo-app:has(.pe-editor, .ld-editor) {
   padding: 0;
   background: #f4f4f6;
 }
-.demo-app:not(.wb-collapsed):has(.pe-editor) .wb-sidebar {
+.demo-app:not(.wb-collapsed):has(.pe-editor, .ld-editor) .wb-sidebar {
   background: #eee;
   width: 248px;
   min-width: 248px;
   max-width: 248px;
   border-radius: 0;
 }
-.demo-app:has(.pe-editor) .wb-main {
+.demo-app:has(.pe-editor, .ld-editor) .wb-main {
   padding: 0;
   margin: 0;
   border: 0;
@@ -264,7 +264,7 @@
   border-color: #8270bd;
 }
 @media (max-width: 1000px) {
-  .demo-app:not(.wb-collapsed):has(.pe-editor) .wb-sidebar {
+  .demo-app:not(.wb-collapsed):has(.pe-editor, .ld-editor) .wb-sidebar {
     width: 180px;
     min-width: 180px;
   }
@@ -309,12 +309,12 @@
   box-shadow: none;
   background: transparent;
 }
-.demo-app:has(.pe-editor) .wb-sidebar nav > button.active {
+.demo-app:has(.pe-editor, .ld-editor) .wb-sidebar nav > button.active {
   background: transparent;
   box-shadow: none;
   border-color: transparent;
 }
-.demo-app:has(.pe-editor) .wb-history-item.active {
+.demo-app:has(.pe-editor, .ld-editor) .wb-history-item.active {
   background: #e6ebf1;
 }
 .pe-outgoing {
@@ -773,35 +773,35 @@
 .pe-artifact-card small {display:block;color:#676771;}
 .pe-retry {margin-bottom:16px;}
 .pe-paper:focus-visible {outline:2px solid #7c71d6;outline-offset:3px;}
-.demo-app:has(.pe-editor) .wb-sidebar:has(.demo-settings) {overflow:visible;z-index:12;}
-.demo-app:has(.pe-editor) .wb-sidebar .demo-settings {position:relative;top:auto;right:auto;order:3;}
-.demo-app:has(.pe-editor) .wb-sidebar .demo-settings > button {width:32px;height:32px;border:0;background:transparent;}
-.demo-app:has(.pe-editor) .wb-sidebar .demo-settings section {top:auto;bottom:calc(100% + 6px);left:0;right:auto;}
-.demo-app.wb-collapsed:has(.pe-editor) .wb-sidebar footer {display:flex;justify-content:center;}
-.demo-app.wb-collapsed:has(.pe-editor) .wb-sidebar footer > :not(.demo-settings) {display:none;}
+.demo-app:has(.pe-editor, .ld-editor) .wb-sidebar:has(.demo-settings) {overflow:visible;z-index:12;}
+.demo-app:has(.pe-editor, .ld-editor) .wb-sidebar .demo-settings {position:relative;top:auto;right:auto;order:3;}
+.demo-app:has(.pe-editor, .ld-editor) .wb-sidebar .demo-settings > button {width:32px;height:32px;border:0;background:transparent;}
+.demo-app:has(.pe-editor, .ld-editor) .wb-sidebar .demo-settings section {top:auto;bottom:calc(100% + 6px);left:0;right:auto;}
+.demo-app.wb-collapsed:has(.pe-editor, .ld-editor) .wb-sidebar footer {display:flex;justify-content:center;}
+.demo-app.wb-collapsed:has(.pe-editor, .ld-editor) .wb-sidebar footer > :not(.demo-settings) {display:none;}
 @media(max-width:1050px) {
-  .demo-app:not(.wb-collapsed):has(.pe-editor) .wb-sidebar {width:168px;min-width:168px;}
+  .demo-app:not(.wb-collapsed):has(.pe-editor, .ld-editor) .wb-sidebar {width:168px;min-width:168px;}
   .pe-editor[data-chat="true"] > .pe-dock-slot {padding-inline:10px;}
 }
 @media(max-width:850px) {
-  .demo-app:not(.wb-collapsed):has(.pe-editor) .wb-sidebar {width:140px;min-width:140px;padding-inline:8px;}
-  .demo-app:has(.pe-editor) .wb-sidebar footer {flex-wrap:wrap;}
+  .demo-app:not(.wb-collapsed):has(.pe-editor, .ld-editor) .wb-sidebar {width:140px;min-width:140px;padding-inline:8px;}
+  .demo-app:has(.pe-editor, .ld-editor) .wb-sidebar footer {flex-wrap:wrap;}
   .pe-editor .pe-stage {padding-inline:8px;}
 }
 @media (max-width: 1050px) {
-  .demo-app:not(.wb-collapsed):has(.pe-editor) .wb-brand-row {
+  .demo-app:not(.wb-collapsed):has(.pe-editor, .ld-editor) .wb-brand-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 26px 26px;
     gap: 2px;
   }
-  .demo-app:has(.pe-editor) .wb-brand-row .xiaoyi-brand { gap: 3px; }
-  .demo-app:has(.pe-editor) .wb-brand-row .xiaoyi-brand b {
+  .demo-app:has(.pe-editor, .ld-editor) .wb-brand-row .xiaoyi-brand { gap: 3px; }
+  .demo-app:has(.pe-editor, .ld-editor) .wb-brand-row .xiaoyi-brand b {
     overflow: hidden;
     text-overflow: ellipsis;
   }
 }
 @media (max-width: 850px) {
-  .demo-app:has(.pe-editor) .wb-brand-row .xiaoyi-brand b {
+  .demo-app:has(.pe-editor, .ld-editor) .wb-brand-row .xiaoyi-brand b {
     position: absolute;
     width: 1px;
     height: 1px;

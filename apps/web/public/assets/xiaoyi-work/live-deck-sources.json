@@ -1,0 +1,13 @@
+{
+  "templateVersion": 2,
+  "referenceDate": "2026-11-02",
+  "contentSources": [
+    {"file": "华为MateBook-Fold非凡大师-产品介绍-2026-11-02.pdf", "pages": {"cover": [1,3,4,5], "features": [3,6,7,8], "scenes": [9,10,11], "closing": [11,12,13,14]}},
+    {"file": "华为MateBook-Fold非凡大师产品介绍 副本.pptx", "slides": [1,2,3,4,5,6,8]}
+  ],
+  "assets": [
+    {"file":"live-deck-fold-forms.png", "source":"sample/image-1774480385125.png", "use":"Cover product; original bytes retained, right-hand silhouette clipped at render time."},
+    {"file":"live-deck-work-scene.png", "source":"sample/image-1774480353653.png", "use":"Slide 3 scene illustration; AI-generated label retained; not evidence of native product functionality."}
+  ],
+  "qualifiers": ["Screen dimensions are rectangular measurements; visible area is smaller.", "Weight includes battery and excludes keyboard.", "Pen and collaboration depend on compatible hardware, software and authorization.", "Workflow examples are suggested usage, not automatic capabilities or measured performance."]
+}

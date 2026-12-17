@@ -1,7 +1,7 @@
 import {featureRows, posterTargets, type Poster, type PosterTarget} from './workbuddy-poster';
 
 export type CaptionTarget = (typeof featureRows)[number]['caption'];
-export type SourcedCaption = {target: CaptionTarget; text: string; evidence: string};
+export type SourcedCaption = {target: CaptionTarget; text: string; evidence: string; description?: string};
 
 export function sellingPointFileTargets(raw: string, poster: Poster, selected?: PosterTarget): CaptionTarget[] {
   if (!/文件|文档|资料|\b(?:file|document)\b/i.test(raw) ||

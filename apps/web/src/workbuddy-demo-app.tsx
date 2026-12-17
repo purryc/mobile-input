@@ -1,3 +1,4 @@
+import {PresentationEditor} from './presentation/PresentationEditor';
 import { PosterEditor } from "./poster/PosterEditor";
 import { X } from "lucide-react";
 import {
@@ -87,7 +88,8 @@ export function WorkbuddyDemoApp() {
   const composer = <WorkbuddyDemoComposer model={{ ...model, draft, state }} />;
   const latestRequest = draft.requests[0];
 
-  const artifact = latestRequest?.artifacts?.find((a) => a.poster);
+  const artifact = latestRequest?.artifacts?.find((a) => a.poster || a.liveDeck);
+  const liveDeck = artifact?.liveDeck;
   const poster = artifact?.poster;
   const settings = (
 <XiaoyiSettings
@@ -110,7 +112,7 @@ export function WorkbuddyDemoApp() {
         collapsed={collapsed}
         sidebar={
           <XiaoyiSidebar
-            settings={poster ? settings : null}
+            settings={poster || liveDeck ? settings : null}
             state={state}
             draft={draft}
             collapsed={collapsed}
@@ -132,7 +134,7 @@ export function WorkbuddyDemoApp() {
             }}
           />
         }
-        settings={poster ? null : settings}
+        settings={poster || liveDeck ? null : settings}
         overlays={
           <>
             <input
@@ -238,7 +240,9 @@ export function WorkbuddyDemoApp() {
           </>
         }
       >
-        {poster && artifact ? (
+        {liveDeck && artifact ? (
+          <PresentationEditor key={artifact.id} deck={liveDeck} name={artifact.title} change={modify=>update(draft.id,d=>({...d,requests:d.requests.map(r=>r.id===latestRequest.id?{...r,artifacts:r.artifacts?.map(a=>a.id===artifact.id&&a.liveDeck?{...a,liveDeck:modify(a.liveDeck)}:a)}:r)}))}/>
+        ) : poster && artifact ? (
           <PosterEditor
             key={artifact.id}
             poster={poster}

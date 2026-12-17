@@ -1,3 +1,4 @@
+import {ensureSavedPresentationTask} from './presentation/seed';
 import { useEffect, useRef, useState } from "react";
 import { uiText, useUILanguage } from "./i18n";
 import { useDemoRecommendations } from "./workbuddy-demo-recommendations";
@@ -150,7 +151,7 @@ export function useWorkbuddyDemoController() {
     clearingRef.current = true;
     setClearing(true);
     try {
-      const fresh = await ensureSavedPosterTask(newDemoState());
+      const fresh = ensureSavedPresentationTask(await ensureSavedPosterTask(newDemoState()));
       for (const controller of jobs.current.values()) controller.abort();
       jobs.current.clear();
       speechBinding.current = null;
@@ -175,7 +176,7 @@ export function useWorkbuddyDemoController() {
     void loadDemo()
       .then(async (value) => {
         let restored=value;
-        try { restored=await ensureSavedPosterTask(value); }
+        try { restored=ensureSavedPresentationTask(await ensureSavedPosterTask(value)); }
         catch { if(alive)report("推广海报素材未能加载，请刷新后重试。"); }
         if (alive) {
           if(restored!==value)commit(restored);

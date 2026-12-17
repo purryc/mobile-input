@@ -33,3 +33,14 @@ test('source extraction verifies quotes and exact requested rows, rejects unsupp
   await assert.rejects(captionsFromFile(input,models,signal),/核对/);
   await assert.rejects(captionsFromFile({...input,file:{...input.file,mime:'application/pdf'}},models,signal),/PDF 内容无效/);
 });
+
+test('optional slide explanations require explicit opt-in and remain source grounded',async()=>{
+ const signal=new AbortController().signal;
+ const input={prompt:'卖点和说明一起更新',targets:['caption1'],file:{name:'reference.txt',mime:'text/plain',data:Buffer.from('展开屏幕可同时对照多份资料。').toString('base64')}};
+ let description='展开后可同时对照多份资料。';
+ const models={text:Object.assign(async()=>({captions:[{target:'caption1',text:'大屏对照',description,evidence:'展开屏幕可同时对照多份资料。'}],message:''}),{model:'test'})};
+ assert.equal((await captionsFromFile(input,models,signal)).captions[0].description,undefined);
+ assert.equal((await captionsFromFile({...input,includeDescriptions:true},models,signal)).captions[0].description,description);
+ description='';await assert.rejects(captionsFromFile({...input,includeDescriptions:true},models,signal),/说明/);
+ description='长'.repeat(37);await assert.rejects(captionsFromFile({...input,includeDescriptions:true},models,signal),/说明/);
+});

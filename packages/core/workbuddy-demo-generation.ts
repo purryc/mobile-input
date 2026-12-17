@@ -19,6 +19,7 @@ export type DemoArtifact = DemoOutput & {
   id: string;
   title: string;
   model: string;
+  liveDeck?: import("./live-deck").LiveDeck;
   poster?: import("./workbuddy-poster").Poster;
   history?: DemoOutput[];
   future?: DemoOutput[];
