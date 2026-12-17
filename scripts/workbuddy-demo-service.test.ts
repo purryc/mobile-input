@@ -247,3 +247,13 @@ test("poster questions forward the active poster text and exclude unrelated payl
     await new Promise<void>(resolve=>server.close(()=>resolve()));
   }
 });
+
+test("local flow recognizer orders a single row and declines ambiguous layouts", async () => {
+  const { flowNodes } = await import("./slide-flow");
+  const line = (text:string,x:number,y=.5) => ({text,x,y,confidence:.98,height:.08});
+  const nodes = [line("收集",.1),line("制作",.5),line("交付",.9)];
+  assert.deepEqual(flowNodes([line("业务流程图",.2,.18), ...nodes.slice().reverse()]), ["收集","制作","交付"]);
+  assert.deepEqual(flowNodes([...nodes,line("另外",.4,.7)]), []);
+  assert.deepEqual(flowNodes([{...nodes[0],confidence:.2}, nodes[1]]), []);
+  assert.deepEqual(flowNodes([]), []);
+});

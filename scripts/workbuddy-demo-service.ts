@@ -1,3 +1,4 @@
+import {scanFlow} from "./slide-flow.js";
 import {layoutSlide} from './slide-layout.js';
 import {composePoster} from "./poster-composition.js";
 import {posterSubjects} from "./poster-subject-service.js";
@@ -309,6 +310,12 @@ export function workbuddyDemoMiddleware(
       throw Error("只允许当前演示页面同源访问");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
+    if (!hosted && process.platform === "darwin" && req.method === "POST" && path === "/api/workbuddy-demo/slide-flow") {
+      if (active >= 2) throw Error("请稍后再试");
+      active++;
+      try { await scanFlow(req,res); } finally { active--; }
+      return;
+    }
     if (!hosted && req.method === "POST" && path === "/api/workbuddy-demo/poster-subjects") {
       return posterSubjects(req, res);
     }

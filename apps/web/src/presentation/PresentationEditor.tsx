@@ -27,8 +27,10 @@ import { useSpaceVoice } from "../poster/useSpaceVoice";
 import { ObjectWidget } from "../poster/ObjectWidget";
 import { ProductCapture } from "../poster/ProductCapture";
 import { SellingPointFile } from "../poster/SellingPointFile";
+import { FlowScanner } from "./FlowScanner";
 import { SlideCanvas } from "./SlideCanvas";
 import {
+  appendBlankSlide,
   changeSlideObject,
   changeSlideBatch,
   titleOwners,
@@ -50,7 +52,7 @@ import "./presentation.css";
 
 type Panel = {
   key: string;
-  kind: "color" | "font" | "capture" | "file" | "sketch" | "icon";
+  kind: "scan" | "color" | "font" | "capture" | "file" | "sketch" | "icon";
   open: boolean;
   prompt: string;
   versions: Record<string, number>;
@@ -142,12 +144,37 @@ export function PresentationEditor({
   function navigate(id: string) {
     if (id === model.current.currentPageId) return;
     mutate((d) => ({ ...d, currentPageId: id }));
+    resetPageSelection();
+  }
+  function resetPageSelection() {
+    dismiss();
     select(undefined);
     hovered.current = undefined;
     setHover(undefined);
     setHighlight(undefined);
     setStatus("");
   }
+  function addBlank() {
+    mutate(appendBlankSlide);
+    resetPageSelection();
+    return model.current.currentPageId;
+  }
+  function scanFlow(pageId: string, prompt: string) {
+    const key = ownerKey(pageId, "flow");
+    if (pageId !== model.current.currentPageId || !findOwner(model.current, key).object) return;
+    setStatus("");
+    select(key);
+    showPanel(key, "scan", prompt);
+  }
+  function closeScan() {
+    dismiss();
+    setHighlight(undefined);
+    select(undefined);
+  }
+  useEffect(() => {
+    const rail = paper.current?.closest(".ld-workspace")?.querySelector(".ld-thumbnails");
+    rail?.querySelector('[aria-current="page"]')?.scrollIntoView({block:"nearest"});
+  }, [deck.currentPageId]);
   function showPanel(
     key: string,
     kind: Panel["kind"],
@@ -205,6 +232,22 @@ export function PresentationEditor({
       return;
     }
     message("user", raw);
+    if (intent.kind === "add-page" || intent.kind === "scan") {
+      if (!intent.explicitPage && model.current.currentPageId !== findOwner(model.current, fallback).page?.id) {
+        message("assistant", "已切换页面，请在目标页重新发起操作。");
+        return;
+      }
+      if (intent.kind === "add-page") {
+        addBlank();
+        message("assistant", `已新增第 ${model.current.pages.length} 页。`);
+      } else {
+        const pageId = intent.newPage ? addBlank() : intent.pageId;
+        navigate(pageId);
+        scanFlow(pageId, raw);
+        message("assistant", "请扫描手绘流程，确认后放入当前页。");
+      }
+      return;
+    }
     if (intent.kind === "navigate") {
       navigate(intent.pageId);
       message(
@@ -535,7 +578,10 @@ export function PresentationEditor({
       data-chat={chat}
     >
       <header className="ld-header">
-        <strong>{name}</strong>
+        <div className="ld-heading">
+          <small>Xiaoyi Work Live Edit</small>
+          <strong>{name}</strong>
+        </div>
         <span>
           {index + 1} / {deck.pages.length}
         </span>
@@ -568,19 +614,24 @@ export function PresentationEditor({
           </aside>
         )}
         <nav className="ld-thumbnails" aria-label="幻灯片页面">
-          {deck.pages.map((p, i) => (
+          {deck.pages.map((p, i) => {
+            const scan = p.objects.find(o => o.role === "flow");
+            const heading = p.objects.find(o => o.role === "title");
+            const title = p.id === "workflow" && heading ? slideValue(heading).text ?? p.name
+              : scan && !slideValue(scan).hidden ? scan.label : p.name;
+            return (
             <button
               className="ld-button"
               key={p.id}
-              aria-label={`第 ${i + 1} 页 ${p.name}`}
+              aria-label={`第 ${i + 1} 页 ${title}`}
               aria-current={p.id === page.id ? "page" : undefined}
               onClick={() => navigate(p.id)}
             >
               <small>{String(i + 1).padStart(2, "0")}</small>
-              <SlideCanvas page={p} thumbnail />
-              <span>{p.name}</span>
+              <SlideCanvas page={p} total={deck.pages.length} thumbnail />
+              <span>{title}</span>
             </button>
-          ))}
+          );})}
         </nav>
         <div className="ld-center">
           <div
@@ -594,6 +645,7 @@ export function PresentationEditor({
             <div className="ld-paper-host" ref={paper}>
               <SlideCanvas
                 page={page}
+                total={deck.pages.length}
                 selected={
                   target.page?.id === page.id ? target.object?.id : undefined
                 }
@@ -614,11 +666,13 @@ export function PresentationEditor({
             {shownPanel && (
               <ObjectWidget
                 fitPanel
+                centered={panel.kind === "scan"}
+                width={panel.kind === "scan" ? 368 : undefined}
                 paper={paper}
                 target={panelObject.id}
                 key={panel.key + panel.kind}
                 label={
-                  panel.kind === "color"
+                  panel.kind === "scan" ? "扫描手绘流程" : panel.kind === "color"
                     ? colorLabel(slideValue(panelObject).color)
                     : panel.kind === "font" ? fontLabel(slideValue(panelObject).fontFamily)
                     : panel.kind === "capture"
@@ -630,7 +684,7 @@ export function PresentationEditor({
                           : (slideValue(panelObject).text ?? "图标")
                 }
                 kind={
-                  panel.kind === "color"
+                  panel.kind === "scan" ? "scanner" : panel.kind === "color"
                     ? "color"
                     : panel.kind === "font" ? "font"
                     : panel.kind === "capture"
@@ -688,6 +742,17 @@ export function PresentationEditor({
                         }
                       }}/>
                   </AuxiliaryPanel>
+                ) : panel.kind === "scan" ? (
+                  <FlowScanner owner={panel.key} bounds={panelObject.entries[0].value.box} onClose={closeScan} onAdopt={value => {
+                    if (!alive.current || panelRef.current !== panel || model.current.currentPageId !== page.id) return;
+                    const saved = patch(panel.key, value, panel.prompt, "scan", panel.versions[panelObject.id]);
+                    closeScan();
+                    if (saved) message("assistant", value.flowNodes
+                      ? `已在第 ${index + 1} 页生成 ${value.flowNodes.length} 步流程图。`
+                      : `未能识别单行流程，已在第 ${index + 1} 页保留扫描图。`);
+                    else if (findOwner(model.current, panel.key).object?.version !== panel.versions[panelObject.id])
+                      setStatus("流程图已更改，请重新扫描。");
+                  }} />
                 ) : panel.kind === "capture" ? (
                   <ProductCapture
                     focusOnOpen={false}
@@ -703,6 +768,7 @@ export function PresentationEditor({
                           panel.key,
                           {
                             src: subject.png,
+                            flowNodes: undefined,
                             outline: subject.outline,
                             imageViewport: undefined,
                             imageFit: "contain",
@@ -892,14 +958,14 @@ export function PresentationEditor({
                       s.key,
                       s.entry.kind === "font" ? fontLabel(s.entry.value.fontFamily) : s.entry.kind === "color"
                         ? colorLabel(s.entry.value.color)
-                        : s.entry.kind === "image"
+                        : s.entry.kind === "scan" ? (s.entry.value.flowNodes ? "流程图" : "扫描图") : s.entry.kind === "image"
                           ? "替换图"
                           : s.entry.kind === "layout"
                             ? "新布局"
                             : s.entry.kind === "delete"
                               ? "已删除"
                               : (s.entry.value.text ?? "已修改"),
-                      s.entry.kind === "font" ? "font" : s.entry.kind === "color" ? "color" : "document",
+                      s.entry.kind === "scan" ? "scanner" : s.entry.kind === "font" ? "font" : s.entry.kind === "color" ? "color" : "document",
                       s.entry.kind === "color"
                         ? s.entry.value.color
                         : (s.entry.value.text ?? ""),
@@ -910,6 +976,7 @@ export function PresentationEditor({
                         if (s.entry.kind === "font") showPanel(s.key,"font",s.entry.prompt);
                         else if (s.entry.kind === "color")
                           showPanel(s.key, "color", s.entry.prompt);
+                        else if (s.entry.kind === "scan") scanFlow(deck.pages[s.pageIndex].id, s.entry.prompt);
                         else if (s.entry.kind === "image")
                           showPanel(s.key, "capture", s.entry.prompt);
                         else if (s.entry.kind === "icon")
@@ -960,7 +1027,7 @@ export function PresentationEditor({
             canvasIntent.current = false;
           }}
         >
-          {target.object && (
+          {target.object && !slideValue(target.object).hidden && (
             <div className="ld-bound-target">
               {chip(
                 selected!,

@@ -1,5 +1,6 @@
 import { newDemoDraft, type DemoState } from "../../../../packages/core/workbuddy-demo-state";
 import type { DemoArtifact } from "../../../../packages/core/workbuddy-demo-generation";
+import { flowLayer } from "../../../../packages/core/live-deck";
 import type { LiveDeck, LiveSlide, SlideObject, SlideRole, SlideBox, SlideRegion, SlideValue } from "../../../../packages/core/live-deck";
 const ink = "#F4F1EC", rose = "#EF655F", muted = "#AEB3BE";
 const asset = "./assets/xiaoyi-work/";
@@ -17,7 +18,7 @@ function region(id:string,label:string,ids:string[],aliases:string[],surface=fal
 }
 function chrome(n:number,section:string):SlideObject[] { return [
   text("eyebrow","eyebrow","页眉",`HUAWEI  /  MATEBOOK FOLD     ·     ${section}`,rect(64,36,1080,26),16,muted,{style:{tracking:1.8},aliases:["页眉"]}),
-  text("page-number","note","页码",`0${n} / 04`,rect(1118,657,98,24),16,muted,{style:{align:"right"}}),
+  text("page-number","note","页码",`0${n} / 05`,rect(1118,657,98,24),16,muted,{style:{align:"right"}}),
 ]; }
 const note=(content:string)=>text("source-note","note","资料注释",content,rect(64,656,1024,28),15,"#A1A7B3",{aliases:["资料注释","来源说明"]});
 const title=(content:string,box=rect(64,104,1152,90),size=54)=>text("title","title","主标题",content,box,size,ink,{style:{weight:700,lineHeight:1.15},aliases:["主标题"]});
@@ -30,6 +31,7 @@ function feature(i:number,caption:string,description:string,proof:string,icon:st
     text(`evidence${i}`,"detail",`第${i}条卖点依据`,proof,rect(x,578,310,30),18,rose,{groupId,aliases:[`第${["一","二","三"][i-1]}条依据`]}),
   ];
 }
+const templateRevision = 2;
 export function createLiveDeck():LiveDeck {
  const pages:LiveSlide[]=[
   {id:"cover",name:"展开，是大屏工作台",theme:"dark-product",objects:[background(),...chrome(1,"PRODUCT INTRODUCTION"),
@@ -80,12 +82,17 @@ export function createLiveDeck():LiveDeck {
     text("subtitle","subtitle","结束语","从你的真实工作流开始验证",rect(64,622,1152,34),26,ink,{aliases:["结束语"]}),
     note("场景流程为使用建议，不代表自动执行能力 · 资料基线 2026.11.02"),
   ],regions:[1,2,3].map(i=>region(`step${i}`,`第${i}步`,[`step-number${i}`,`step-title${i}`,`step-detail${i}`,`step-output${i}`],[],true))},
+  {id:"workflow",name:"业务流程图",theme:"dark-product",objects:[
+    background(), ...chrome(5,"BUSINESS PROCESS"),
+    title("业务流程图",rect(64,104,1152,80),52),
+    flowLayer(rect(64,206,1152,434)),
+  ]},
  ];
- return {version:1,templateVersion:2,templateRevision:1,id:crypto.randomUUID(),currentPageId:"cover",pages,drafts:{},messages:[{id:crypto.randomUUID(),role:"assistant",text:"已打开四页产品演示，可以逐页修改文字、颜色和图片。"}]};
+ return {version:1,templateVersion:2,templateRevision,id:crypto.randomUUID(),currentPageId:"cover",pages,drafts:{},messages:[{id:crypto.randomUUID(),role:"assistant",text:"已打开五页产品演示，可以逐页修改文字、颜色和图片。"}]};
 }
 /** Upgrade seed fields only when no revision has changed that field. Keep one original snapshot. */
 export function upgradeLiveDeck(deck:LiveDeck):LiveDeck {
- if ((deck.templateVersion??1)>2 || (deck.templateVersion===2 && (deck.templateRevision??0)>=1)) return deck;
+ if ((deck.templateVersion??1)>2 || (deck.templateVersion===2 && (deck.templateRevision??0)>=templateRevision)) return deck;
  const fresh=createLiveDeck();
  const pages=fresh.pages.map(np=>{
    const op=deck.pages.find(p=>p.id===np.id); if(!op)return np;
@@ -100,7 +107,7 @@ export function upgradeLiveDeck(deck:LiveDeck):LiveDeck {
    });
    return {...np,objects:[...objects,...op.objects.filter(o=>!objects.some(n=>n.id===o.id))]};
  });
- return {...deck,templateVersion:2,templateRevision:1,templateBackup:deck.templateBackup??{templateVersion:deck.templateVersion??1,pages:deck.pages,currentPageId:deck.currentPageId,drafts:deck.drafts,messages:deck.messages},pages:[...pages,...deck.pages.filter(p=>!pages.some(n=>n.id===p.id))]};
+ return {...deck,templateVersion:2,templateRevision,templateBackup:deck.templateBackup??{templateVersion:deck.templateVersion??1,pages:deck.pages,currentPageId:deck.currentPageId,drafts:deck.drafts,messages:deck.messages},pages:[...pages,...deck.pages.filter(p=>!pages.some(n=>n.id===p.id))]};
 }
 export function ensureSavedPresentationTask(state: DemoState): DemoState {
   if (
@@ -145,7 +152,7 @@ export function ensureSavedPresentationTask(state: DemoState): DemoState {
     {
       id: crypto.randomUUID(),
       at: Date.now(),
-      text: "打开四页折叠 PC 产品演示模板",
+      text: "打开五页折叠 PC 产品演示模板",
       parameters: [],
       materials: [],
       status: "complete",

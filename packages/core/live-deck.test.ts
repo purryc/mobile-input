@@ -2,16 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLiveDeck } from "../../apps/web/src/presentation/seed";
 import {
+  appendBlankSlide,
   changeSlideObject,
   findOwner,
+  titleOwners,
   resolveSlideIntent,
   slideValue,
   undoSlideObject,
   deckSteps,
 } from "./live-deck";
-test("four pages have stable independent objects and do not share histories", () => {
+test("five pages have stable independent objects and do not share histories", () => {
   let d = createLiveDeck();
-  assert.equal(d.pages.length, 4);
+  assert.equal(d.pages.length, 5);
   d = changeSlideObject(
     d,
     "cover/title",
@@ -257,4 +259,61 @@ test("batch version guards and later edits prevent partial commit or partial und
  d=undoSlideBatch(d,batch,-1);
  assert.ok(keys.every(k=>!slideValue(findOwner(d,k).object!).fontFamily));
  assert.equal(slideValue(findOwner(d,'features/title').object!).color,'#FFFFFF');
+});
+
+test("Live Edit separates adding a paper flow from drawing a layout and editing copy", () => {
+  const deck = createLiveDeck();
+  const intent = (raw: string) => resolveSlideIntent(raw, deck, "cover/title");
+  assert.equal(intent("新增一个空白页。").kind, "add-page");
+  assert.equal(intent("新建空白页，我这边加一个手绘流程").kind, "scan");
+  assert.equal(intent("我这边加一个手绘流程").key, "workflow/flow");
+  for (const text of ["第五页加上我的手写流程", "在第 5 页加上我的手写的业务流程图。", "第五页扫描手绘流程图"]) {
+    const scan = intent(text);
+    assert.equal(scan.kind, "scan");
+    assert.equal(scan.key, "workflow/flow");
+    assert.equal(scan.newPage, false);
+  }
+  assert.equal(intent("第五页标题改成我的手写流程").kind, "text");
+  assert.equal(intent("我来手绘一下布局").kind, "sketch");
+  assert.equal(intent("标题改成手绘流程").kind, "text");
+  assert.equal(intent("标题改成新增一个空白页").kind, "text");
+  assert.equal(intent("不用加手绘流程了").kind, "wait");
+  const six = appendBlankSlide(deck);
+  const command = resolveSlideIntent("我这边加一个手绘流程。", six, six.currentPageId + "/");
+  assert.equal(command.kind, "scan");
+  assert.equal(command.newPage, false);
+  assert.equal(command.key, six.currentPageId + "/flow");
+  assert.equal(deckSteps(six).length, 0);
+  assert.deepEqual(titleOwners(six), titleOwners(deck));
+  const layer = findOwner(six, command.key!).object!;
+  assert.equal(slideValue(layer).hidden, true);
+  const seven = appendBlankSlide(six);
+  const rescan = resolveSlideIntent("第六页重新扫描", seven, seven.currentPageId + "/");
+  assert.equal(rescan.key, command.key);
+  assert.notEqual(seven.currentPageId, six.currentPageId);
+  const edited = changeSlideObject(seven, command.key!, {hidden:false, src:"first"}, "手绘流程", "scan", 0);
+  assert.equal(changeSlideObject(edited, command.key!, {src:"stale"}, "手绘流程", "scan", 0), edited);
+  assert.deepEqual(edited.pages.slice(0,5), deck.pages);
+  assert.equal(slideValue(findOwner(edited,seven.currentPageId+"/flow").object!).hidden, true);
+});
+
+test("workflow upgrade inserts the fifth slide once and keeps existing scans, drafts and undo", async () => {
+  const {upgradeLiveDeck} = await import("../../apps/web/src/presentation/seed");
+  const old = createLiveDeck();
+  old.templateRevision = 1;
+  old.pages.pop();
+  let deck = appendBlankSlide(old);
+  const key = deck.currentPageId + "/flow";
+  deck.drafts[key] = "上一次的草稿";
+  deck = changeSlideObject(deck, key, {hidden:false, src:"old-scan"}, "已扫描", "scan");
+  const next = upgradeLiveDeck(deck);
+  assert.equal(next.pages.length, 6);
+  assert.equal(next.pages[4].id, "workflow");
+  assert.equal(slideValue(findOwner(next, "workflow/title").object!).text, "业务流程图");
+  assert.equal(slideValue(findOwner(next, "workflow/flow").object!).hidden, true);
+  assert.equal(next.pages[5].id, deck.currentPageId);
+  assert.equal(next.drafts[key], deck.drafts[key]);
+  assert.equal(slideValue(findOwner(next,key).object!).src, "old-scan");
+  assert.equal(slideValue(findOwner(undoSlideObject(next,key,-1),key).object!).hidden,true);
+  assert.equal(upgradeLiveDeck(next), next);
 });

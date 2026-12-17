@@ -1,3 +1,14 @@
+# Xiaoyi Work Live Edit source sync · 2026-12-17
+
+- Publish the current five-page PPT editor on codex/xiaoyi-poster-editor and package its standalone Web source for Drive TEMP. Leave main and deployments unchanged. Keep all recording utilities, voice tracks, mock capture feeds and media outputs out of the release. The short video belongs separately in Drive Demo.
+- Retain actual local scan recognition and editable five-page tasks. Include the editor tests, Swift service and handoff guide in the source package. Check the clean installation, build and uploaded file hashes.
+
+# Xiaoyi Work Live Edit · 2026-12-17
+
+- The default fifth slide is 业务流程图, with an editable title and empty body. “第五页加上我的手写流程” targets its document scanner directly from any slide. Fit confirmed scans below the title. Preserve user-added pages, scan history and explicit new-page commands on upgrade. Validate migration, cross-page Live, grouped titles and scan cancellation/adoption.
+- Keep only the conversation toggle in the PPT header. Append blank slides by explicit command and open scans on canvas via Live or typed commands. Route adding a hand-drawn flow to the shared document scanner. Only adopt confirmed images on the originating slide, support rescanning and history, and preserve existing decks, sketch commands and poster tasks.
+- Keep deck logic in packages/core and UI in apps/web/src/presentation. Validate simulated Live, camera lifecycle, cancellation, retake, undo and reload. Keep evidence in artifacts/workbuddy-demo/poster/live-deck-* and work locally without push or deployment.
+
 # PPT Live source sync · 2026-12-17
 
 - The user requested a GitHub update for the current PPT Live work on `codex/xiaoyi-poster-editor`. This supersedes the local-only scope below for this source sync. Include runtime assets, tests and the handoff guide. Keep walkthrough recordings, narration, local reference documents and generated outputs outside Git. Leave main and deployments unchanged.

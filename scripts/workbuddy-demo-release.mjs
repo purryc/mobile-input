@@ -17,6 +17,10 @@ const controlsDependency = pkg.dependencies["@mobile-input/controls"];
 const bundledControls = controlsDependency.startsWith("file:") ? [controlsDependency.slice(5)] : [];
 const roots = [
   "scripts/poster-subjects.swift",
+  "scripts/slide-flow.swift",
+  "packages/core/live-deck.test.ts",
+  "tests/workbuddy-live-deck.spec.ts",
+  "docs/xiaoyi-work-ppt-live.md",
   "packages/core/workbuddy-poster.test.ts",
   "tests/workbuddy-poster.spec.ts",
   "tests/workbuddy-poster-live.spec.ts", "tests/poster-voice.test.ts", "tests/poster-file-source.test.ts",

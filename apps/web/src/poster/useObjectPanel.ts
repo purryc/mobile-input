@@ -9,6 +9,7 @@ export function useObjectPanel(
   preferredWidth: number,
   layoutKey?: string,
   fitPanel = false,
+  centered = false,
 ) {
   const [pos, setPos] = useState({
     left: 8,
@@ -36,6 +37,18 @@ export function useObjectPanel(
         area.width - 16,
         target === "product" && rightSpace >= 248 ? rightSpace : preferredWidth,
       );
+      if (centered) {
+        // Keep the page heading visible when presenting an in-canvas scanner.
+        const heading = host!.querySelector('[data-role="title"]')?.getBoundingClientRect();
+        const half = Math.min(popup!.offsetHeight, area.height - 16) / 2;
+        const middle = area.top + area.height / 2;
+        const top = heading
+          ? Math.min(area.bottom - 8 - half, Math.max(middle, heading.bottom + 8 + half))
+          : middle;
+        setPos({left: area.left + (area.width - width) / 2, top,
+          width, maxHeight: Math.max(100, area.height - 16)});
+        return;
+      }
       const floor = area.bottom - 8;
       const height = Math.min(
         fitPanel
@@ -88,6 +101,6 @@ export function useObjectPanel(
       window.removeEventListener("resize", layout);
       window.removeEventListener("scroll", layout, true);
     };
-  }, [target, preferredWidth, layoutKey, paper, panel, fitPanel]);
+  }, [target, preferredWidth, layoutKey, paper, panel, fitPanel, centered]);
   return pos;
 }

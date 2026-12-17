@@ -50,13 +50,13 @@ const say = (p: Page, texts: string[], finals?: boolean[]) =>
     finals,
   });
 
-test("four pages persist edits and coexist with poster; responsive frame and single composer", async ({
+test("five pages persist edits and coexist with poster; responsive frame and single composer", async ({
   page,
 }) => {
   await open(page);
   await expect(
     page.getByRole("navigation", { name: "幻灯片页面" }).getByRole("button"),
-  ).toHaveCount(4);
+  ).toHaveCount(5);
   await expect(
     page.getByRole("button", { name: "生成推广海报", exact: true }),
   ).toHaveCount(1);
@@ -567,7 +567,7 @@ test('dark deck full-size visual evidence and semantic regions', async ({page})=
  await open(page);
  await page.setViewportSize({width:1920,height:1200});
  await page.addStyleTag({content:'.ld-paper-host {width:1280px!important;max-width:1280px!important;height:720px!important;max-height:none!important;flex-shrink:0!important;}'});
- for(let n=1;n<=4;n++){
+ for(let n=1;n<=5;n++){
    // Capture the actual canvas at its design size, without changing slide data.
    const btn=page.getByRole('button',{name:new RegExp(`^第 ${n} 页 `)});
    await btn.click();
@@ -659,7 +659,7 @@ test("batch Live title styling, shared FontWidget and grouped undo preserve all 
  await expect(page.locator('.pe-widget-pair')).toHaveAttribute('data-open','false');
  const changed=await snapshot();
  expect(changed.filter(n=>n.role!=='title')).toEqual(original.filter(n=>n.role!=='title'));
- expect(changed.filter(n=>n.role==='title')).toHaveLength(4);
+ expect(changed.filter(n=>n.role==='title')).toHaveLength(5);
  expect(changed.filter(n=>n.role==='title').every(n=>n.color==='#C92A2A' && n.font==='Microsoft YaHei')).toBeTruthy();
  await page.getByRole('switch',{name:'关闭 Live'}).click();
  await page.getByRole('button',{name:'撤销所有页主标题修改',exact:true}).click();
@@ -723,11 +723,150 @@ test("batch async edits keep page focus and a newer local instruction supersedes
  await go(page,3);
  await expect(item(page,'title')).toHaveAttribute('data-font-family','Microsoft YaHei');
  await expect(page.locator('.pe-widget-pair')).toHaveCount(0);
- await expect(page.locator('.ld-header')).toContainText('3 / 4');
+ await expect(page.locator('.ld-header')).toContainText('3 / 5');
  await page.getByRole('button',{name:'撤销所有页主标题修改',exact:true}).click();
  await type(page,'所有页的主标题都改成红色、微软雅黑');
  await type(page,'主标题改成新的场景标题');
  await expect(item(page,'title')).toHaveAttribute('data-value','新的场景标题');
  expect(await page.locator('.ld-thumbnails [data-role="title"]').evaluateAll(ns=>ns.every(n=>n.getAttribute('data-font-family')===''))).toBeTruthy();
  await expect(page.locator('.pe-widget-pair')).toHaveCount(0);
+});
+
+test("Live Edit scans a handwritten flow on the existing fifth slide and restores the confirmed diagram", async ({ page }) => {
+  const nodes = ["收集资料", "整理提案", "团队评审"];
+  await page.route("**/slide-flow", route => route.fulfill({ json: { nodes } }));
+  await page.addInitScript(() => {
+    const tracks: MediaStreamTrack[] = [];
+    (window as any).activeCameras = () => tracks.filter(t => t.readyState === "live").length;
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 960;
+      canvas.height = 540;
+      const ctx = canvas.getContext("2d")!;
+      const stream = canvas.captureStream(12);
+      const track = stream.getVideoTracks()[0];
+      tracks.push(track);
+      const ink = tracks.length === 1 ? "#344052" : "#193D9D";
+      const timer = setInterval(() => {
+        if (track.readyState === "ended") return clearInterval(timer);
+        ctx.fillStyle = "#fffdf6";
+        ctx.fillRect(0, 0, 960, 540);
+        ctx.fillStyle = ctx.strokeStyle = ink;
+        ctx.lineWidth = 4;
+        ctx.font = "38px sans-serif";
+        ctx.fillText("提案流程", 80, 118);
+        ["收集资料", "整理提案", "团队评审"].forEach((name, i) => {
+          const x = 80 + 300 * i;
+          ctx.strokeRect(x, 215, 205, 100);
+          ctx.fillText(name, x + 26, 278);
+          if (i < 2) ctx.fillText("⟶", x + 229, 278);
+        });
+      }, 70);
+      return stream;
+    }});
+  });
+  await open(page);
+  const cameras = () => page.evaluate(() => (window as any).activeCameras());
+  const scanner = page.locator('[data-mode="scanner"][data-camera-mode="scan"]');
+  const button = (name: string) => page.getByRole("button", {name, exact:true});
+  await page.getByRole("switch", { name: "开启 Live" }).click();
+  await expect(button("第 5 页 业务流程图")).toBeVisible();
+  await expect(page.locator(".ld-thumbnails > button")).toHaveCount(5);
+  await expect(page.locator(".ld-thumbnails [data-page=workflow] [data-role=flow]")).toHaveCount(0);
+  const headerButtons = page.locator(".ld-header").getByRole("button");
+  await expect(headerButtons).toHaveCount(1);
+  await expect(headerButtons).toHaveAccessibleName("展开对话");
+  const command = "第五页加上我的手写流程。";
+  await say(page, [command], [false]);
+  await expect(page.locator(".ld-header")).toContainText("1 / 5");
+  await expect(scanner).toHaveCount(0);
+  await say(page, [command]);
+  await expect(scanner).toHaveAttribute("data-phase","preview");
+  await expect(page.locator(".ld-header")).toContainText("5 / 5");
+  await expect(headerButtons).toHaveCount(1);
+  await expect(item(page,"title")).toHaveText("业务流程图");
+  await expect(item(page,"flow")).toHaveCount(0);
+  await expect(button("文档扫描")).toHaveAttribute("aria-pressed","true");
+  await expect(button("确认材料")).toBeInViewport({ratio:1});
+  await expect.poll(async () => {
+    const title = (await item(page, "title").boundingBox())!;
+    return (await page.locator(".pe-widget-pair").boundingBox())!.y - (title.y + title.height);
+  }).toBeGreaterThan(0);
+  await page.screenshot({path:"artifacts/workbuddy-demo/poster/live-deck-flow-preview.png"});
+  await button("拍摄").click();
+  await expect(scanner).toHaveAttribute("data-phase","frozen");
+  await expect(item(page,"flow")).toHaveCount(0);
+  await button("重新拍摄").click();
+  await expect(scanner).toHaveAttribute("data-phase","preview");
+  await button("拍摄").click();
+  await expect(scanner).toHaveAttribute("data-phase","frozen");
+  await button("确认材料").click();
+  await expect(scanner).toHaveCount(0);
+  const diagram = item(page,"flow").locator("[data-flow-diagram]");
+  await expect(diagram.locator("[data-flow-label]")).toHaveText(nodes);
+  await expect(item(page,"flow").locator("img")).toHaveCount(0);
+  await expect(item(page,"title")).toHaveText("业务流程图");
+  const titleBox = (await item(page,"title").boundingBox())!;
+  expect((await diagram.boundingBox())!.y).toBeGreaterThan(titleBox.y + titleBox.height);
+  await expect(button("第 5 页 业务流程图")).toBeVisible();
+  await expect(headerButtons).toHaveCount(1);
+  await expect(page.locator(".ld-thumbnails > button")).toHaveCount(5);
+  await expect(item(page,"page-number")).toHaveText("05 / 05");
+  await expect.poll(cameras).toBe(0);
+  await expect(page.locator("[data-step-key]")).toHaveCount(1);
+  await page.screenshot({path:"artifacts/workbuddy-demo/poster/live-deck-flow-result.png"});
+  await button("撤销第5页手绘流程").click();
+  await expect(diagram).toHaveCount(0);
+  await expect(item(page,"title")).toHaveText("业务流程图");
+  await button("重做第5页手绘流程").click();
+  await say(page, [command, "第五页重新扫描。"]);
+  await expect(scanner).toHaveAttribute("data-phase","preview");
+  await page.keyboard.press("Escape");
+  await expect.poll(cameras).toBe(0);
+  await expect(diagram).toHaveAccessibleName(nodes.join(" → "));
+  await page.reload();
+  await expect(diagram).toHaveAccessibleName(nodes.join(" → "));
+  await type(page, "新增一个空白页");
+  await expect(page.locator(".ld-header")).toContainText("6 / 6");
+  await type(page, "我这边加一个手绘流程");
+  await expect(scanner).toHaveAttribute("data-phase","preview");
+  await go(page,1);
+  await expect.poll(cameras).toBe(0);
+  await expect(item(page,"page-number")).toHaveText("01 / 06");
+  await type(page,"切到第五页");
+  await expect(diagram).toHaveAccessibleName(nodes.join(" → "));
+  await go(page,6);
+  await expect(diagram).toHaveCount(0);
+});
+
+test("Live Edit can import and crop a flow when camera permission is denied", async ({ page }) => {
+  await page.route("**/slide-flow", route => route.fulfill({ json: { nodes: [] } }));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
+      throw new DOMException("Denied", "NotAllowedError");
+    }});
+  });
+  await open(page);
+  await page.setViewportSize({width: 800, height: 900});
+  const scan = page.locator('.pe-widget-body');
+  await type(page, "第五页加上我的手写流程");
+  await expect(page.locator(".ld-thumbnails > button")).toHaveCount(5);
+  await expect(scan.getByRole("button",{name:"导入扫描图片"})).toBeInViewport();
+  const png = await page.locator(".ld-paper-host").screenshot();
+  await scan.locator('input[type=file]').setInputFiles({name:"流程.png", mimeType:"image/png", buffer:png});
+  const photo = scan.locator(".ic-scanner-image-area img");
+  await expect(photo).toBeVisible();
+  const original = await photo.evaluate((el:HTMLImageElement) => el.naturalWidth);
+  const box = (await photo.boundingBox())!;
+  await page.mouse.move(box.x + box.width * .2, box.y + box.height * .2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .8, box.y + box.height * .8, {steps:6});
+  await page.mouse.up();
+  await expect(scan.getByRole("button", {name:"完整画面"})).toBeVisible();
+  await scan.getByRole("button",{name:"确认材料"}).click();
+  const image = item(page,"flow").locator("img");
+  await expect(image).toBeVisible();
+  const width = await image.evaluate((el:HTMLImageElement) => el.naturalWidth);
+  expect(width).toBeGreaterThan(original * .55);
+  expect(width).toBeLessThan(original * .65);
 });

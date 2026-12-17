@@ -3,6 +3,7 @@ export type SlideRole =
   | "title"
   | "subtitle"
   | "product"
+  | "flow"
   | "body"
   | "caption1"
   | "caption2"
@@ -21,6 +22,7 @@ export type SlideValue = {
   color: string;
   fontFamily?: string;
   src?: string;
+  flowNodes?: string[];
   outline?: string;
   imageWidth?: number;
   imageHeight?: number;
@@ -33,7 +35,7 @@ export type SlideRevision = {
   id: string;
   value: SlideValue;
   prompt: string;
-  kind: "text" | "color" | "font" | "style" | "image" | "layout" | "icon" | "delete";
+  kind: "text" | "color" | "font" | "style" | "image" | "scan" | "layout" | "icon" | "delete";
   batch?: { id: string; keys: string[]; fields: ("color" | "fontFamily")[] };
   at: number;
 };
@@ -68,6 +70,30 @@ export type LiveDeck = {
   drafts: Record<string, string>;
   messages: DeckMessage[];
 };
+/** Each slide owns its own hidden baseline. Undoing the first scan restores an empty body. */
+export function flowLayer(box: SlideBox): SlideObject {
+  return {
+    id:"flow", role:"flow", label:"手绘流程", type:"image", size:0, index:0, version:0,
+    aliases:["手绘流程", "手写流程", "流程图", "扫描图"],
+    entries:[{id:crypto.randomUUID(), kind:"image", prompt:"", at:0,
+      value:{color:"#14181F", hidden:true, imageFit:"contain", box}}],
+  };
+}
+
+export function appendBlankSlide(deck: LiveDeck): LiveDeck {
+  const id = crypto.randomUUID();
+  const page: LiveSlide = {
+    id, name: "空白页", theme: "dark-product",
+    objects: [
+      {id:"background", role:"background", label:"背景", type:"background", size:0, index:0, version:0,
+        entries:[{id:crypto.randomUUID(), kind:"color", prompt:"", at:0,
+          value:{color:"#FFFFFF", box:{x:0,y:0,width:1280,height:720}}}]},
+      flowLayer({x:64, y:48, width:1152, height:624}),
+    ],
+  };
+  return {...deck, currentPageId:id, pages:[...deck.pages, page]};
+}
+
 export const slideValue = (o: SlideObject) => o.entries[o.index].value;
 export const ownerKey = (page: string, object = "") => `${page}/${object}`;
 export function findOwner(d: LiveDeck, key: string) {
@@ -199,8 +225,13 @@ const fonts: Record<string,string> = {
   Arial:"Arial", Calibri:"Calibri", "Times New Roman":"Times New Roman", Georgia:"Georgia", Consolas:"Consolas",
 };
 export const fontLabel = (family?:string) => Object.entries(fonts).find(([,id])=>id===family)?.[0] ?? family ?? "默认字体";
-const number = (s: string) =>
-  ({ 一: 1, 二: 2, 两: 2, 三: 3, 四: 4 })[s] ?? Number(s);
+function number(s: string): number {
+  if (/^\d+$/.test(s)) return Number(s);
+  const digit = (v: string) => v === "两" ? 2 : "零一二三四五六七八九".indexOf(v);
+  const [tens, units] = s.split("十");
+  return units === undefined ? digit(s) : (tens ? digit(tens) : 1) * 10 + digit(units);
+}
+const pagePattern = /第\s*(\d+|[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])\s*页|(?:slide|page)\s*(\d+)/i;
 const colors: Record<string, string> = {
   红色: "#C92A2A",
   红: "#C92A2A",
@@ -227,6 +258,8 @@ export const colorLabel = (v: string) =>
 export type SlideIntent = {
   kind:
     | "navigate"
+    | "add-page"
+    | "scan"
     | "text"
     | "color"
     | "font"
@@ -241,6 +274,7 @@ export type SlideIntent = {
   key?: string;
   value?: string;
   explicitPage: boolean;
+  newPage?: boolean;
   explicitTarget?: boolean;
   targets?: string[];
   ownerKeys?: string[];
@@ -253,9 +287,7 @@ export function resolveSlideIntent(
 ): SlideIntent {
   const text = raw.trim();
   const operation = text.split(/(?:改为|改成|换成|换为|写成|写为)/)[0];
-  const named = operation.match(
-    /第\s*([一二三四1-9])\s*页|(?:slide|page)\s*(\d+)/i,
-  );
+  const named = operation.match(pagePattern);
   const current =
     findOwner(d, fallback).page ??
     d.pages.find((p) => p.id === d.currentPageId)!;
@@ -283,7 +315,7 @@ export function resolveSlideIntent(
     explicitTarget?: boolean;
   } = { pageId: page.id, explicitPage };
   const clean = text
-    .replace(/第\s*[一二三四1-9]\s*页|(?:slide|page)\s*\d+/gi, "")
+    .replace(pagePattern, "")
     .replace(/[。.!！]/g, "")
     .trim();
   if (
@@ -292,6 +324,26 @@ export function resolveSlideIntent(
       /^(?:下一页|上一页|封面)$/.test(clean))
   )
     return { ...base, kind: "navigate" };
+  // Only the instruction can request capture, never the replacement title.
+  const command = operation.replace(/\s/g, "");
+  const newPage = /(?:新建|新增|添加|插入|加|建)(?:一|1)?(?:个|张)?(?:空白页|空白幻灯片|页空白(?:页|幻灯片)?|页(?:[，。！,]|$))/.test(command);
+  const flowPage = page.objects.some(o => o.role === "flow") ? page
+    : !explicitPage ? d.pages.find(p => p.id === "workflow") : undefined;
+  const wantsScan = /文档扫描|扫描(?:一[下张份])?(?:纸上)?的?(?:手[绘写画]的?)?流程|扫一下.*流程|重扫|重新扫描/.test(command)
+    || /(?:加|插入|放|导入|扫|拍|换).*手[绘写画](?:的)?(?:业务)?流程/.test(command)
+    || /^(?:我的)?手[绘写画]的?流程图?[。！]?$/.test(clean);
+  if ((wantsScan || newPage) && /不要|不用|取消|别加|别扫|[?？]|怎么|如何/.test(command))
+    return {...base, kind:"wait", value:"请确认是否新增页面或扫描流程图"};
+  if (!/删除|移除/.test(command)) {
+    if (wantsScan) {
+      if (explicitPage && !flowPage && !newPage)
+        return {...base, kind:"wait", value:"请指定业务流程图页或新增空白页"};
+      if (newPage || !flowPage) return {...base, kind:"scan", explicitTarget:true, newPage:true};
+      return {...base, kind:"scan", pageId:flowPage.id, explicitTarget:true, newPage:false,
+        key:ownerKey(flowPage.id, "flow")};
+    }
+    if (newPage) return {...base, kind:"add-page"};
+  }
   let role: SlideRole | undefined;
   const row = operation.match(/第\s*([一二三123])\s*(?:行|条|个|枚)/);
   if (row)
@@ -309,7 +361,7 @@ export function resolveSlideIntent(
   else if (/正文|介绍|产品价值|body/i.test(operation)) role = "body";
   // Resolve aliases against the operation, never against the new replacement copy.
   // Most specific phrase wins (e.g. 卖点说明 over 卖点).
-  const scope = operation.replace(/第\s*[一二三四1-9]\s*页|(?:slide|page)\s*\d+/gi, "");
+  const scope = operation.replace(pagePattern, "");
   const matches = page.objects.flatMap(o => (o.aliases ?? []).map(alias => ({alias, id:o.id})))
     .concat((page.regions ?? []).flatMap(r => r.aliases.map(alias => ({alias, id:r.primary}))))
     .filter(m => scope.toLowerCase().includes(m.alias.toLowerCase()))
@@ -361,7 +413,7 @@ export function resolveSlideIntent(
       value: targets.length ? undefined : "请切到卖点页再选择资料",
     };
   }
-  if (/画一下|手绘|草图|布局|sketch|layout/i.test(operation))
+  if (!/删除|移除/.test(operation) && /画一下|手绘|草图|布局|sketch|layout/i.test(operation))
     return { ...base, key: ownerKey(page.id, "background"), kind: "sketch" };
   if (
     /截图|截屏|screenshot|capture/i.test(operation) ||

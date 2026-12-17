@@ -7,6 +7,7 @@ import {
   Battery,
   Star,
   Link2,
+  Search, PencilRuler, ClipboardCheck, Send, FileText,
 } from "lucide-react";
 import {
   slideValue,
@@ -22,9 +23,40 @@ const icons: Record<string, typeof Monitor> = {
   星形: Star,
   连接: Link2,
 };
+function FlowDiagram({nodes}: {nodes: string[]}) {
+  const spacing = Math.min(392, 1152 / nodes.length);
+  const radius = Math.min(80, spacing * .29);
+  return (
+    <svg viewBox="0 0 1152 434" role="img" aria-label={nodes.join(" → ")} data-flow-diagram="">
+      {nodes.map((label,i) => {
+        const Icon = /调研|需求|分析/.test(label) ? Search :
+          /设计|方案|制作/.test(label) ? PencilRuler :
+          /评审|审核|确认|验证/.test(label) ? ClipboardCheck :
+          /发布|上线|交付/.test(label) ? Send : FileText;
+        const x = 576 + (i-(nodes.length-1)/2)*spacing;
+        const end = spacing-radius-20;
+        return <g key={i} transform={`translate(${x} 159)`} textAnchor="middle">
+          {i<nodes.length-1 && <path d={`M${radius+20} 0H${end}m-13 -10l13 10 -13 10`}
+            stroke="#EF655F" fill="none" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>}
+          <circle r={radius} fill="#242832" stroke="#545862" strokeWidth="2"/>
+          <Icon x={-radius*.45} y={-radius*.45} width={radius*.9} height={radius*.9}
+            stroke="#F4F1EC" strokeWidth="1.4"/>
+          <rect x="-27" y={radius-17} width="54" height="34" rx="17" fill="#B83535"/>
+          <text y={radius+7} fontSize="21" fontWeight="600" fill="white">{String(i+1).padStart(2,"0")}</text>
+          {label.match(/.{1,5}/gu)?.map((line,j)=>
+            <text key={j} y={radius+78+j*46} fontSize={Math.min(39,(spacing-18)/5)}
+              fontWeight="600" fill="#F4F1EC" data-flow-label="">{line}</text>)}
+        </g>;
+      })}
+      <rect x="2" y="2" width="1148" height="430" rx="8" className="ld-product-outline"/>
+    </svg>
+  );
+}
+
 export function ProductArtwork({ object }: { object: SlideObject }) {
   const v = slideValue(object),
     id = useId().replace(/:/g, "");
+  if (object.role === "flow" && v.flowNodes?.length) return <FlowDiagram nodes={v.flowNodes}/>;
   if (v.src && v.imageViewport) {
     const b=v.imageViewport;
     return <svg viewBox={`${b.x} ${b.y} ${b.width} ${b.height}`} aria-label={object.label}>
@@ -91,6 +123,7 @@ function fittedSize(o:SlideObject, text:string, box:{width:number;height:number}
 }
 export function SlideCanvas({
   page,
+  total,
   selected,
   highlight,
   busy,
@@ -99,6 +132,7 @@ export function SlideCanvas({
   thumbnail = false,
 }: {
   page: LiveSlide;
+  total?: number;
   selected?: string;
   highlight?: string;
   busy?: string;
@@ -127,6 +161,8 @@ export function SlideCanvas({
       })}
       {page.objects.map((o) => {
         const v = slideValue(o);
+        const text = o.id === "page-number" && total && v.text === o.entries[0].value.text
+          ? v.text?.replace(/\d+$/, String(total).padStart(2, "0")) : v.text;
         const original = v.box;
         // Let edited copy use vacant space below its region before reducing type.
         // Stop at the next overlapping column object; very long copy remains scrollable.
@@ -159,7 +195,7 @@ export function SlideCanvas({
             data-slide-object={o.id}
             data-region={o.groupId}
             data-role={o.role}
-            data-value={v.text}
+            data-value={text}
             data-color={v.color}
             data-font-family={v.fontFamily ?? ""}
             className={`ld-object ld-${o.type}${selected === o.id ? " selected" : ""}${highlight === o.id ? " highlighted" : ""}${busy === o.id ? " busy" : ""}`}
@@ -178,7 +214,7 @@ export function SlideCanvas({
             }}
           >
             {o.type === "text" ? (
-              <span>{v.text}</span>
+              <span>{text}</span>
             ) : o.type === "image" ? (
               <ProductArtwork object={o} />
             ) : o.type === "icon" ? (

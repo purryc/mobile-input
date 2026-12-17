@@ -18,6 +18,7 @@ export function ObjectWidget({
   paper,
   width = 320,
   fitPanel = false,
+  centered = false,
   label,
   kind = "document",
   value,
@@ -34,6 +35,7 @@ export function ObjectWidget({
   paper: RefObject<HTMLDivElement | null>;
   width?: number;
   fitPanel?: boolean;
+  centered?: boolean;
   label: string;
   kind?: string;
   value?: string;
@@ -66,6 +68,7 @@ export function ObjectWidget({
     width,
     String(open),
     fitPanel,
+    centered,
   );
   return (
     <div
@@ -75,7 +78,7 @@ export function ObjectWidget({
       onPointerLeave={() => onHover?.(false)}
       data-owner={target}
       data-open={open}
-      style={{ ...pos, visibility: hidden ? "hidden" : undefined }}
+      style={{ ...pos, transform: centered ? "translateY(-50%)" : undefined, visibility: hidden ? "hidden" : undefined }}
     >
       <div className="pe-object-chip-row">
         {triggerMode !== "none" && (
