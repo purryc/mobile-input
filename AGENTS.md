@@ -1,3 +1,8 @@
+# Xiaoyi Work · home prompt styles and speech pauses
+
+- Use the shared 1.8.3 archive for the same inline widget markup as the local Xiaoyi prototype. Keep the separate Component List source unchanged. Default to Chip, save Blue, Bold or Black underline locally and leave agent capabilities as chips.
+- Keep speech literal until the transcript stabilizes for one second, preserve settled ranges and intentional typed line breaks. Test four styles, revisions, draft switching, widget position and the standalone release. Deploy only the Web source package to the existing xiaoyi-work project. Exclude unfinished artifact editing, credentials and recordings.
+
 # Xiaoyi Work desktop widget placement
 
 - Frame the chip rows once per draft. Opening or closing a widget preserves the reading position. Reserve space for materials above the text only after a real attachment exists.
