@@ -1,5 +1,6 @@
 import {registerUILabels} from './i18n';
 registerUILabels({
+'首页输入框控件样式':'Home prompt controls','蓝色文字':'Blue text','加粗文字':'Bold text','黑色下划线':'Black underline',
 '小艺Work':'Xiaoyi Work','多模态输入':'Multimodal input','小艺形象':'Xiaoyi mascot',
 '轻松工作，就用小艺Work':'Work made easy with Xiaoyi Work',
 '快捷创作':'Quick create','文档生成':'Documents','演示文稿':'Presentations','图片生成':'Images',

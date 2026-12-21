@@ -33,8 +33,9 @@ export function WorkBuddyDemoPopover({
     const getHost=()=>anchorRoot.current;
     const findAnchor = () =>
       anchorId
-        ? Array.from(getHost()?.querySelectorAll<HTMLButtonElement>("button[data-parameter-id]") ?? [])
+        ? Array.from(getHost()?.querySelectorAll<HTMLElement>(".ic-sentence-token") ?? [])
             .find((el) => el.dataset.parameterId === anchorId)
+            ?.closest<HTMLElement>(".ic-chip-surface")
         : getHost()?.querySelector<HTMLElement>(".demo-add>button");
     const measure = () => {
       if (!alive || !root.current) return;
@@ -93,7 +94,8 @@ export function WorkBuddyDemoPopover({
       composer = getHost()?.querySelector(".wb-sentence-composer");
     if (composer)
       mutations.observe(composer, { childList: true, subtree: true });
-    const trigger = findAnchor();
+    const anchor = findAnchor();
+    const trigger = anchorId ? anchor?.querySelector<HTMLElement>("button") : anchor;
     const panelNode = root.current;
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") {

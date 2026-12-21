@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { X } from "lucide-react";
 import {
   WidgetProvider,
@@ -12,6 +13,7 @@ import {
   XiaoyiWorkShell,
   XiaoyiSidebar,
   XiaoyiSettings,
+  readPromptStyle,
   XiaoyiHome,
 } from "./workbuddy-demo-shell";
 import {
@@ -27,6 +29,7 @@ const editDemoText = (
 ) => parseDemoText(draft, text, true);
 export function WorkbuddyDemoApp() {
   const model = useWorkbuddyDemoController();
+  const [promptStyle, setPromptStyle] = useState(readPromptStyle);
   const {
     language,
     settingsOpen,
@@ -115,6 +118,8 @@ export function WorkbuddyDemoApp() {
         }
         settings={
           <XiaoyiSettings
+            homeStyle={latestRequest ? undefined : promptStyle}
+            onStyle={setPromptStyle}
             settingsOpen={settingsOpen}
             setSettingsOpen={setSettingsOpen}
             language={language}
@@ -266,6 +271,7 @@ export function WorkbuddyDemoApp() {
           />
         ) : (
           <XiaoyiHome
+            promptStyle={promptStyle}
             key={draft.id}
             readyToFill={model.phase === "idle" && Boolean(draft.controls?.length || draft.parameters.length)}
             composer={composer}

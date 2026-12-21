@@ -176,7 +176,26 @@ export function XiaoyiSidebar({
     </aside>
   );
 }
+const promptStyles = [
+  ["chip", "Chip"],
+  ["blue", "蓝色文字"],
+  ["bold", "加粗文字"],
+  ["underline", "黑色下划线"],
+] as const;
+export type PromptStyle = (typeof promptStyles)[number][0];
+const promptStyleKey = "xiaoyi-work.home-prompt-style";
+export function readPromptStyle(): PromptStyle {
+  try {
+    const value = localStorage.getItem(promptStyleKey);
+    return promptStyles.find(([id]) => id === value)?.[0] ?? "chip";
+  } catch {
+    return "chip";
+  }
+}
+
 interface SettingsProps {
+  homeStyle?: PromptStyle;
+  onStyle: (style: PromptStyle) => void;
   settingsOpen: boolean;
   setSettingsOpen: (v: boolean) => void;
   language: string;
@@ -185,6 +204,8 @@ interface SettingsProps {
   toggleDebugControls: () => void;
 }
 export function XiaoyiSettings({
+  homeStyle,
+  onStyle,
   settingsOpen,
   setSettingsOpen,
   language,
@@ -192,8 +213,17 @@ export function XiaoyiSettings({
   showDebugControls,
   toggleDebugControls,
 }: SettingsProps) {
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!settingsOpen) return;
+    function outside(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setSettingsOpen(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [settingsOpen, setSettingsOpen]);
   return (
-    <div className="demo-settings">
+    <div className="demo-settings" ref={root}>
       <button
         aria-label={uiText("设置")}
         aria-expanded={settingsOpen}
@@ -218,6 +248,29 @@ export function XiaoyiSettings({
               <X size={16} />
             </button>
           </header>
+          {homeStyle && (
+            <fieldset className="demo-prompt-style">
+              <legend>{uiText("首页输入框控件样式")}</legend>
+              <div>
+                {promptStyles.map(([id, label]) => (
+                  <label key={id}>
+                    <input type="radio" name="home-prompt-style" value={id}
+                      checked={homeStyle === id}
+                      onChange={() => {
+                        onStyle(id);
+                        try {
+                          localStorage.setItem(promptStyleKey, id);
+                        } catch {
+                          // Keep the in-memory preference when storage is unavailable.
+                        }
+                      }}
+                    />
+                    <span>{uiText(label)}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <label>
             {uiText("界面与语音语言")}
             <select
@@ -248,10 +301,12 @@ export function XiaoyiSettings({
   );
 }
 export function XiaoyiHome({
+  promptStyle,
   readyToFill,
   composer,
   onPrompt,
 }: {
+  promptStyle: PromptStyle;
   readyToFill: boolean;
   composer: ReactNode;
   onPrompt: (text: string) => void;
@@ -264,7 +319,7 @@ export function XiaoyiHome({
     const composer = view.querySelector(".demo-composer");
     if (!composer) return;
     // Frame the chip rows once, including room for their panels.
-    const chips = [...composer.querySelectorAll<HTMLElement>("button[data-parameter-id]")];
+    const chips = [...composer.querySelectorAll<HTMLElement>(".ic-sentence-token")];
     if (!chips.length) return;
     const panelDepth = (kind?: string) => {
       if (kind === "scanner") return 454;
@@ -281,7 +336,7 @@ export function XiaoyiHome({
     framed.current = true;
   }, [readyToFill]);
   return (
-    <div ref={home} className="wb-home">
+    <div ref={home} className="wb-home" data-prompt-style={promptStyle}>
       <div className="xiaoyi-mascot" role="img" aria-label={uiText("小艺形象")}>
         <img src="./assets/xiaoyi-work/client-poster.webp" alt="" />
       </div>

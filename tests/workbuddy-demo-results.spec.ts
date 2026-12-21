@@ -151,9 +151,9 @@ test("Send opens tablet task/results layout; slides, document and image edit, un
   await editor(page).fill("追问补充，主题色用绿色。");
   await page.locator(".ic-sentence-token[data-kind=color]").click();
   await expect(
-    page.getByRole("button", { name: "完成颜色选择" }),
+    page.getByRole("button", { name: "确认", exact: true }),
   ).toBeInViewport();
-  const chip = (await page.locator('.ic-sentence-token[data-kind="color"] .ic-sentence-token-face').boundingBox())!,
+  const chip = (await page.locator('.ic-chip-surface:has(.ic-sentence-token[data-kind="color"])').boundingBox())!,
     widget = (await page.locator(".demo-widget-wrap").boundingBox())!;
   expect(Math.abs(widget.y - chip.y - chip.height - 8)).toBeLessThan(2);
   await page.getByRole("button", { name: "关闭辅助输入" }).click();
@@ -283,7 +283,7 @@ test("unsupported attachments fail before network submission and can be removed 
   await editor(page).fill("参考本地文件写一份方案");
   await page.locator(".ic-sentence-token[data-kind=document]").click();
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "添加参考资料" }).click();
+  await page.getByRole("button", { name: "选择本地文件" }).click();
   await (
     await chooser
   ).setFiles({
@@ -352,7 +352,7 @@ for (const size of [{width:1440,height:960},{width:1280,height:800},{width:1024,
       await page.locator('.ic-sentence-token[data-kind=color]').first().click();
       const hex=page.locator('.ic-agent-color-bottom input');
       await hex.fill('#A51124');
-      await page.locator('.ic-agent-color-bottom > button').click();
+      await page.locator('.ic-agent-color-body .ic-footer-confirm').click();
       await expect(input).toContainText('#A51124');
       await page.locator('.demo-add > button').click();
       const chooser=page.waitForEvent('filechooser');
@@ -360,13 +360,13 @@ for (const size of [{width:1440,height:960},{width:1280,height:800},{width:1024,
       await (await chooser).setFiles({name:'reference.txt',mimeType:'text/plain',buffer:Buffer.from('Fictional material')});
       await expect(page.locator('.demo-attachments')).toContainText('reference.txt');
       await page.locator('.ic-sentence-token[data-kind=color]').first().click();
-      await expect(page.locator('.ic-agent-color-bottom > button')).toBeInViewport();
-      const chip=(await page.locator('.ic-sentence-token-face').first().boundingBox())!;
+      await expect(page.locator('.ic-agent-color-body .ic-footer-confirm')).toBeInViewport();
+      const chip=(await page.locator('.ic-chip-surface').first().boundingBox())!;
       const panel=(await page.locator('.demo-widget-wrap').boundingBox())!;
       expect(Math.abs(panel.x-chip.x)).toBeLessThan(1);
       expect(Math.abs(panel.y-chip.y-chip.height-8)).toBeLessThan(1);
       await page.screenshot({path:`artifacts/workbuddy-demo/evidence/xiaoyi-widget-${size.width}-${language}.png`});
-      await page.locator('.ic-agent-color-bottom > button').click();
+      await page.locator('.ic-agent-color-body .ic-footer-confirm').click();
       await page.locator('.demo-send').click();
       await expect(page.locator('.wb-task-layout')).toBeVisible();
       await expect(page.getByRole('tab')).toHaveCount(3);
@@ -390,23 +390,23 @@ for (const size of [{width:1440,height:960},{width:1280,height:800},{width:1024,
   }
 }
 
-test('result composer keeps inline polish and microphone reachable in both languages and all sizes',async({page})=>{
+test('result composer keeps Agent capabilities and microphone reachable in both languages and all sizes',async({page})=>{
  await page.route('**/api/workbuddy-demo/generate',r=>result(r));
  await page.goto('/');
- await editor(page).fill('请帮我整理一个完整的产品发布方案，重点说明目标用户的价值。然后然后说明下一步安排。');
+ await editor(page).fill('介绍今年要发布的产品。');
  await send(page);await expect(page.getByRole('tab')).toHaveCount(3);
- await editor(page).fill('请帮我整理一个完整的产品发布方案，重点说明目标用户的价值。然后然后说明下一步安排。');
+ await editor(page).fill('介绍今年要发布的产品。');
  for(const lang of ['zh-CN','en']){
   await page.locator('.demo-settings > button').click();await page.locator('.demo-settings select').selectOption(lang);await page.locator('.demo-settings header button').click();
   for(const size of [{width:1440,height:960},{width:1280,height:800},{width:1024,height:768}]){
    await page.setViewportSize(size);
-   await expect(page.locator('.contextual-polish-options button').first()).toBeEnabled();
-   await expect(page.locator('.demo-task-compose .demo-polish-slot')).toBeInViewport();
+   await expect(page.locator('.demo-capabilities .ic-sentence-token').first()).toBeEnabled();
+   await expect(page.locator('.demo-task-compose .demo-capabilities')).toBeInViewport();
    await expect(page.locator('.demo-voice')).toBeInViewport();
    await expect(page.locator('.demo-send')).toBeInViewport();
-   await expect(page.locator('.contextual-polish-options button').last()).toBeInViewport();
+   await expect(page.locator('.demo-capabilities .ic-sentence-token').last()).toBeInViewport();
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-   await page.screenshot({path:`artifacts/workbuddy-demo/evidence/polish-results-${size.width}-${lang}.png`});
+   await page.screenshot({path:`artifacts/workbuddy-demo/evidence/capabilities-results-${size.width}-${lang}.png`});
   }
  }
 });

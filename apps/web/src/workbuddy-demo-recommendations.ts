@@ -7,7 +7,12 @@ import {
 } from '../../../packages/core/workbuddy-demo-state';
 import type {DemoControlBinding} from '../../../packages/core/workbuddy-demo-controls';
 
+export function isAgentCapability(kind: DemoControlBinding["kind"]): kind is "expert" | "skills" | "connectors" {
+  return kind === "expert" || kind === "skills" || kind === "connectors";
+}
+
 type ScheduledEntry = {
+  capabilityText?: string;
   id: string;
   prepTimer: ReturnType<typeof setTimeout>;
   revealTimer: ReturnType<typeof setTimeout>;
@@ -15,17 +20,18 @@ type ScheduledEntry = {
 
 /**
  * Progressive per-candidate recommendation scheduler.
- * Candidates whose trigger phrase has already been spoken or typed begin their
- * 1000ms stabilization and 400ms reveal cycle immediately in source order,
- * without waiting for the entire paragraph or dictation session to end.
+ * Typed suggestions stabilize per phrase. Dictation settles per pause. Agent capabilities
+ * wait for the whole dictation to end and the complete draft to settle.
  */
 export function useDemoRecommendations(
   draft: DemoDraft | undefined,
   update: (owner: string, change: (draft: DemoDraft) => DemoDraft) => void,
-  recording = false,
+  recording: boolean,
+  unsettled: {owner: string; text: string; start: number; end: number; settleAt: number} | null,
+  onSettled: () => void,
 ) {
-  const latest = useRef({draft, update, recording});
-  latest.current = {draft, update, recording};
+  const latest = useRef({draft, update, recording, onSettled, unsettled});
+  latest.current = {draft, update, recording, onSettled, unsettled};
   const scheduled = useRef<Map<string, ScheduledEntry>>(new Map());
   const scheduledOwner = useRef<string | undefined>(undefined);
   const generation = useRef(0);
@@ -88,6 +94,23 @@ export function useDemoRecommendations(
     setPending(null);
   }
 
+  // A repeated final callback or stopping the microphone doesn't restart the
+  // one-second window. Explicit and inferred inline tokens appear together.
+  useEffect(() => {
+    if (!unsettled) return;
+    const timer = setTimeout(() => {
+      const current = latest.current;
+      if (current.unsettled !== unsettled || !current.draft) return;
+      current.onSettled();
+      if (pausedOwner.current === unsettled.owner || suppressed.current === key || document.hidden) return;
+      const ids = pendingDemoRecommendations(current.draft)
+        .filter(c => !isAgentCapability(c.kind)).map(c => c.id);
+      if (ids.length) current.update(unsettled.owner, d =>
+        d.text === unsettled.text ? revealDemoRecommendations(d, ids) : d);
+    }, Math.max(0, unsettled.settleAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [unsettled, key]);
+
   useEffect(() => {
     if (suppressed.current && suppressed.current !== key) {
       suppressed.current = undefined;
@@ -111,7 +134,8 @@ export function useDemoRecommendations(
       return;
     }
 
-    const candidates = pendingDemoRecommendations(draft);
+    const candidates = pendingDemoRecommendations(draft).filter(c =>
+      isAgentCapability(c.kind) ? !recording : !unsettled);
     const byIdentity = new Map(
       candidates.map(c => [recommendationIdentity(c), c]),
     );
@@ -119,7 +143,7 @@ export function useDemoRecommendations(
     // Prune any previously scheduled candidate that is no longer valid in the current text
     const removedIds = new Set<string>();
     for (const [identity, entry] of scheduled.current.entries()) {
-      if (!byIdentity.has(identity)) {
+      if (!byIdentity.has(identity) || (entry.capabilityText !== undefined && entry.capabilityText !== draft.text)) {
         clearTimeout(entry.prepTimer);
         clearTimeout(entry.revealTimer);
         scheduled.current.delete(identity);
@@ -155,14 +179,17 @@ export function useDemoRecommendations(
     const ownerId = draft.id;
     const version = generation.current;
     let newIndex = 0;
+    let capabilityIndex = 0;
 
     for (const candidate of candidates) {
       const identity = recommendationIdentity(candidate);
       if (scheduled.current.has(identity)) continue;
 
-      const slot = newIndex++;
+      const capability = isAgentCapability(candidate.kind);
+      const slot = capability ? capabilityIndex++ : newIndex++;
       const isStillValid = () =>
         version === generation.current &&
+        (!capability || (!latest.current.recording && latest.current.draft?.text === draft.text)) &&
         !document.hidden &&
         latest.current.draft?.id === ownerId &&
         pendingDemoRecommendations(latest.current.draft).some(
@@ -170,7 +197,7 @@ export function useDemoRecommendations(
         );
 
       const prepTimer = setTimeout(() => {
-        if (!isStillValid()) return;
+        if (capability || !isStillValid()) return;
         const fresh =
           pendingDemoRecommendations(latest.current.draft!).find(
             c => recommendationIdentity(c) === identity,
@@ -204,15 +231,16 @@ export function useDemoRecommendations(
               }
             : null,
         );
-      }, 1400 + slot * 220);
+      }, (capability ? 1000 : 1400) + slot * 220);
 
       scheduled.current.set(identity, {
         id: candidate.id,
+        capabilityText: capability ? draft.text : undefined,
         prepTimer,
         revealTimer,
       });
     }
-  }, [key, signature, visibility, recording]);
+  }, [key, signature, visibility, recording, unsettled]);
 
   useEffect(() => {
     const hide = () => {
@@ -231,8 +259,11 @@ export function useDemoRecommendations(
   }, []);
 
   return {
+    inlineVisible: ({start, end}: {start: number; end: number}) =>
+      !unsettled || end <= unsettled.start || start > unsettled.end ||
+      (start === unsettled.end && end > start),
     loading:
-      draft && pending?.owner === draft.id ? pending.controls : [],
+      !unsettled && draft && pending?.owner === draft.id ? pending.controls : [],
     cancel,
     pause,
     resume,

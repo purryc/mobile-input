@@ -52,7 +52,7 @@
 .demo-app .demo-task-compose .wb-composer-options {
   font-size: 11px;
 }
-.demo-app .demo-task-compose:has(button[data-parameter-id]) {
+.demo-app .demo-task-compose:has(.ic-sentence-token) {
   margin-bottom: min(34dvh, 320px);
   overflow-anchor: none;
 }

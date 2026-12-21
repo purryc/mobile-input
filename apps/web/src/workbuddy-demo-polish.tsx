@@ -94,7 +94,7 @@ export function useDemoPolish(options: Options) {
       if(data.id!==input.id)throw Error('润色结果已过期，原文已保留');
       const result=applyDemoPolish(input,data.text);
       if(result.text===d.text){setNotice('未产生文字修改');return;}
-      const next=editDemoText(current!,result.text);
+      const next=editDemoText(current!,result.text,true);
       history.current.set(d.id,{before:{text:d.text,parameters:structuredClone(d.parameters),controls:structuredClone(d.controls),dismissedControls:structuredClone(d.dismissedControls)},after:stamp(next),selection:range});
       latest.current.update(d.id,existing=>({...existing,text:next.text,parameters:next.parameters,controls:next.controls}));
       // Clear the request before focusing the editor, whose selection events cancel stale work.

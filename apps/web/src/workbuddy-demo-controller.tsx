@@ -111,6 +111,9 @@ export function useWorkbuddyDemoController() {
     end: number;
   } | null>(null);
   const speechWords = useRef("");
+  const [interim, setInterim] = useState<{
+    owner: string; text: string; start: number; end: number; settleAt: number;
+  } | null>(null);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const errorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
@@ -179,19 +182,32 @@ export function useWorkbuddyDemoController() {
           }
         },
         error: report,
-        text: (words) => {
+        text: (transcript) => {
+          // Recognition engines can separate chunks with line breaks. Only
+          // normalize dictated words, never line breaks in the user's draft.
+          const words = transcript.replace(/[ \t]*[\r\n]+[ \t]*/g, (gap, index) => {
+            const betweenLatinWords = /[a-z0-9]/i.test(transcript[index - 1] ?? "") &&
+              /[a-z0-9]/i.test(transcript[index + gap.length] ?? "");
+            return document.documentElement.lang.startsWith("en") || betweenLatinWords ? " " : "";
+          });
+          const previous = speechWords.current;
+          if (previous === words) return;
           speechWords.current = words;
           const binding = speechBinding.current;
           if (!binding) return;
           const caret = binding.start + words.length;
-          update(binding.owner, (d) =>
-            editDemoText(
-              d,
-              binding.base.slice(0, binding.start) +
-                words +
-                binding.base.slice(binding.end),
-            ),
-          );
+          const text = binding.base.slice(0, binding.start) + words + binding.base.slice(binding.end);
+          // ASR is cumulative. Hold only the newly dictated or revised range,
+          // including earlier chunks that haven't reached the pause yet.
+          let common = 0;
+          while (common < words.length && previous[common] === words[common]) common++;
+          const start = binding.start + common;
+          const settleAt = Date.now() + 1000;
+          setInterim(pending => ({
+            owner: binding.owner, text, end: caret, settleAt,
+            start: pending?.owner === binding.owner ? Math.min(pending.start, start) : start,
+          }));
+          update(binding.owner, d => editDemoText(d, text));
           requestAnimationFrame(() => {
             if (
               speechBinding.current === binding &&
@@ -239,10 +255,14 @@ export function useWorkbuddyDemoController() {
     return () => clearTimeout(timer);
   }, [sent]);
   const draft = state?.drafts.find((d) => d.id === state.active);
+  const unsettled = interim && draft?.id === interim.owner && draft.text === interim.text
+    ? interim : null;
   const recommendations = useDemoRecommendations(
     draft,
     update,
     phase !== "idle",
+    unsettled,
+    () => setInterim(null),
   );
   const polish = useDemoPolish({
     draft,
@@ -353,11 +373,11 @@ export function useWorkbuddyDemoController() {
         } else
           report(
             language === "en"
-              ? "Write a request first; relevant polishing options appear below it."
-              : "先描述任务，适用的润色选项会出现在文字下方。",
+              ? "Write a request first; then choose a polishing action."
+              : "先描述任务，即可选择润色操作。",
           );
       }
-      setPanel(null);
+      setPanel({ kind, scope: "全文" });
       setAddMenu(false);
       return;
     }
@@ -469,6 +489,7 @@ export function useWorkbuddyDemoController() {
     speech.current?.start(language === "en" ? "en-US" : "zh-CN");
   }
   function switchDraft(id: string) {
+    setInterim(null);
     polish.cancel();
     speech.current?.cancel();
     speechBinding.current = null;
@@ -676,11 +697,12 @@ export function useWorkbuddyDemoController() {
       const ctx = canvas.getContext("2d")!;
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = "#146c64";
       ctx.lineWidth = 3;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       for (const stroke of strokes) {
+        const ink = stroke[0]?.[2] ?? 0x146c64;
+        ctx.strokeStyle = "#" + ink.toString(16).padStart(6, "0");
         ctx.beginPath();
         stroke.forEach(([x, y], i) =>
           i
@@ -833,6 +855,7 @@ export function useWorkbuddyDemoController() {
         return;
       }
       recommendations.cancel(current);
+      setInterim(null);
       const request: DemoRequest = {
         ...snapshotDemoRequest(current),
         status: "running",
@@ -886,6 +909,7 @@ export function useWorkbuddyDemoController() {
     setPanel(null);
   }
   function editText(owner: string, text: string) {
+    setInterim(null);
     update(owner, (d) => editDemoText(d, text));
     if (phaseRef.current !== "idle" && speechBinding.current?.owner === owner) {
       speechWords.current = "";

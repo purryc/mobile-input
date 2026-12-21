@@ -42,7 +42,7 @@
 .input-controls-theme .demo-polish-slot .contextual-polish-row { min-height: 36px; gap: 8px; align-items: center; }
 .input-controls-theme .demo-polish-slot .contextual-polish-title { font-size: 14px; line-height: 22px; margin: 0; font-weight: 400; }
 .input-controls-theme .demo-polish-slot .contextual-polish-options { gap: 8px; padding: 2px 0; }
-.input-controls-theme .demo-polish-slot .application-action-chip { min-height: 36px; height: 36px; min-width: 100px; border: 1px solid var(--ic-demo-edge); border-radius: 18px; padding: 6px 16px; font: 500 14px/22px system-ui,sans-serif; background: #f5f6f9b8; box-shadow: 0 2px 6px #1f293b12,inset 0 1px 1px #ffffffd9; backdrop-filter: blur(12px); }
+.input-controls-theme .demo-polish-slot .application-action-chip { min-height: 36px; height: 36px; min-width: 100px; border: 1px solid var(--ic-demo-edge); border-radius: 18px; padding: 6px 16px; font: 500 14px/22px system-ui,sans-serif; background: var(--ic-demo-glass); box-shadow: var(--ic-demo-glass-shadow); backdrop-filter: var(--ic-glass-backdrop); }
 .input-controls-theme .demo-polish-slot .polish-smart-pencil { color: var(--ic-demo-ink); }
 .input-controls-theme .demo-polish-row { align-items: center; }
 .input-controls-theme .demo-polish-restore { width: 48px; height: 48px; flex-basis: 48px; }
@@ -96,7 +96,6 @@
 
 /* The add menu opens above the composer and scrolls within the viewport. */
 .demo-app .demo-add-menu {max-height:360px;overflow:auto;}
-.demo-app .ic-wb-sentence-composer .ic-sentence-token-capsule[data-semantic-state] .ic-sentence-token > .ic-sentence-token-face {height:32px;}
 
 .demo-app .deck-composer {overflow:visible;}
 .demo-app .demo-snapshot-capture {width:220px;}
@@ -106,8 +105,12 @@
   .demo-app .wb-home h1 {font-size:24px;}
 }
 
-.input-controls-theme .demo-gallery {
-  display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px;
+.demo-app .demo-capabilities { display:flex; align-items:center; flex-wrap:wrap; gap:6px 8px; padding:8px 18px 2px; }
+.demo-app .demo-task-compose:has(.demo-capabilities) { max-height:60%; }
+.demo-app .demo-task-compose .demo-capabilities { padding-inline:12px; }
+.demo-capabilities-title { font-size:13px; font-weight:600; color:#545668; }
+.demo-capability { display:inline-flex; max-width:100%; }
+@media (prefers-reduced-motion:no-preference) {
+  .demo-capability[data-reveal] { animation:demo-capability-appear 260ms ease-out both; }
+  @keyframes demo-capability-appear { from { opacity:0; transform:translateY(2px) } to { opacity:1; transform:none } }
 }
-.input-controls-theme .demo-gallery > .ic-live-wb-photo-body { grid-column: 1 / -1; }
-.input-controls-theme .demo-gallery > .ic-agent-photo-source { height: 36px; padding-inline: 12px; }

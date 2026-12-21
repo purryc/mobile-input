@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from "react";
-import {Check, RotateCcw, Square} from "lucide-react";
+import {RotateCcw, Square} from "lucide-react";
 import {createPortal} from "react-dom";
-import {CaptureTile, normalizedCrop, useWidgetEnvironment, useWidgetThemeStyle, type Crop, type CapturePanelProps, type CaptureMaterial as DemoCapture} from "@mobile-input/controls";
+import {WidgetFooter, CaptureTile, normalizedCrop, useWidgetEnvironment, useWidgetThemeStyle, type Crop, type CapturePanelProps, type CaptureMaterial as DemoCapture} from "@mobile-input/controls";
 import {workspaceCapture as workspace} from "./workbuddy-demo-workspace-capture";
 
 /** Selects a region of this workspace or delegates to Xiaoyi's native screen toolbar. */
@@ -665,12 +665,11 @@ export function WorkspaceScreenCapture({
           ))}
         </div>
       )}
-      {visible.some((i) => !i.confirmed) && phase === "idle" && !review && (
-        <button type="button" className="ic-demo-capture-confirm" onClick={onConfirm}>
-          <Check size={18} />
-          {t("确认材料", "Confirm materials")}
-        </button>
-      )}
+      {phase === "idle" && !review && <WidgetFooter
+        canReset={visible.some(item => !item.confirmed) || Boolean(error)}
+        onReset={() => {visible.filter(item => !item.confirmed).forEach(item => onRemove(item.id));setError("");}}
+        disabled={!visible.some(item => !item.confirmed)}
+        onConfirm={onConfirm} confirmLabel={t("确认材料","Confirm materials")}/>}
     </div>
   );
 }
