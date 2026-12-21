@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 for(const width of [1440,390]) for(const en of [false,true]) {
  test(`independent knowledge bases ${width} ${en?'en':'zh'}`,async({page})=>{
-  await page.setViewportSize({width,height:1000});await page.goto('/compact.html');
+  await page.setViewportSize({width,height:1000});await page.goto('/compact.html#/archive');
   if(en)await page.getByRole('button',{name:'EN',exact:true}).click();
   const picker=page.locator('[data-widget=connectors] .lite-inline-panel');
   await expect(picker.locator('.ic-footer-reset')).toBeDisabled();
@@ -18,6 +18,6 @@ for(const width of [1440,390]) for(const en of [false,true]) {
   const chip=page.locator('.lite-capabilities [data-kind=connectors]');await chip.click();
   const pop=page.locator('.input-controls-popover');await pop.getByRole('textbox').fill(en?'Xiaoyi':'小艺');await pop.getByRole('button',{name:xname,exact:true}).click();await pop.locator('.ic-footer-confirm').click();
   await expect(chip).toContainText(xname);await chip.click();await pop.getByRole('textbox').fill(xname);await expect(pop.getByRole('button',{name:xname,exact:true})).toHaveAttribute('aria-pressed','true');
-  await page.screenshot({path:`../../artifacts/design-system/xiaoyi-controls-lite-2026-11-16/xiaoyi-185-${width}-${en?'en':'zh'}.png`});
+  await page.screenshot({path:`../../artifacts/design-system/xiaoyi-controls-lite-2026-11-16/v190-archive-connector-${width}-${en?'en':'zh'}.png`});
  });
 }

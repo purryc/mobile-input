@@ -1,4 +1,5 @@
-export const controlKinds = [
+/** Original prototype and intent snapshot, kept as a stable comparison set. */
+export const prototypeKinds = [
   "duration",
   "color",
   "font",
@@ -13,6 +14,10 @@ export const controlKinds = [
   "formats",
   "capture",
 ] as const;
+export const parameterKinds = [
+  "opacity", "corner-radius", "angle", "font-size", "spacing", "stroke-width", "size",
+] as const;
+export const controlKinds = [...prototypeKinds, ...parameterKinds, "web-search"] as const;
 export type WidgetKind = (typeof controlKinds)[number];
 export type ControlOrigin = "explicit" | "recommended" | "manual";
 export interface ChoiceBinding {
@@ -50,7 +55,7 @@ export interface CaptureMaterial {
   id: string;
   kind: "scanner" | "screenshot" | "recording";
   /** For camera materials. Older scanner items represent document scans. */
-  cameraMode?: "photo" | "scan";
+  cameraMode?: "photo" | "video" | "scan";
   name: string;
   blob: Blob;
   size: number;
@@ -67,11 +72,19 @@ export const widgetWidths: Record<WidgetKind, number> = {
   photo: 320,
   scanner: 320,
   sketch: 320,
+  "web-search": 432,
   expert: 432,
   skills: 432,
   connectors: 432,
   formats: 432,
   capture: 320,
+  opacity: 320,
+  "corner-radius": 320,
+  angle: 320,
+  "font-size": 320,
+  spacing: 320,
+  "stroke-width": 320,
+  size: 360,
 };
 
 export type ChipSemanticState =

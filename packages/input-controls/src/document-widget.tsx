@@ -3,19 +3,35 @@ import { useId, type ComponentProps, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { ChoiceWidget } from "./choice-widget";
 import { useWidgetEnvironment, useWidgetText } from "./environment";
+import {ReferenceSuggestions, type ProjectSource, type DocumentSuggestion} from './reference-suggestions';
 import type { DocumentFile } from "./document-file-list";
 
 export type DocumentWidgetProps = WidgetResetProps & {
   choices?: Omit<ComponentProps<typeof ChoiceWidget>, "onRemoveMaterial">;
   /** Receives the adopted option or local material ID in the host-owned draft. */
   onRemoveMaterial?: (id: string) => void;
+  project?: ProjectSource;
+  suggestions?: readonly DocumentSuggestion[];
+  onAddSuggestion?: (id: string) => void;
   materials?: DocumentFile[];
   onPreviewMaterial?: (id: string) => void;
   children?: ReactNode;
   onChoose: () => void;
   onDone?: () => void;
 };
-export function DocumentWidget({
+export function DocumentWidget({project, suggestions, onAddSuggestion, ...props}: DocumentWidgetProps) {
+  const available = suggestions?.filter(item =>
+    !item.selected && !props.materials?.some(material => material.id === item.id)).slice(0, 3);
+  return (
+    <>
+      <ReferenceSuggestions kind="document" project={project} items={available}
+        onPick={onAddSuggestion} allAdded={!!suggestions?.length && !available?.length}/>
+      <DocumentPicker {...props}/>
+    </>
+  );
+}
+
+function DocumentPicker({
   choices, onReset, canReset,
   materials,
   onPreviewMaterial,

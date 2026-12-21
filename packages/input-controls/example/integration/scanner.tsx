@@ -4,8 +4,10 @@ import {WidgetProvider, WidgetSurface, type WidgetEnvironment} from '@mobile-inp
 import '@mobile-input/controls/desktop.css';
 
 export function ScannerExample({environment, ...props}: {environment: WidgetEnvironment} & ScannerWidgetProps) {
-  // Pass initialCameraMode="scan" for a scan request. The generic entry starts in photo mode.
-  // Pass a different adapter to use your host's acquisition implementation.
+  // Mount on a user gesture. Static galleries should set deferCameraUntilSelection.
+  // Choose initialCameraMode="scan" (default), "photo" or "video".
+  // Video waits for Start recording, uses the camera only and returns an unconfirmed clip.
+  // Keep supplied material IDs stable. Adopt the pending captures only in onConfirm.
   return (
     <WidgetProvider {...environment}>
       <WidgetSurface>

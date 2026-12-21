@@ -35,3 +35,23 @@ export function boundSample(kind: WidgetKind): { files?: File[]; sketch?: File; 
       return {};
   }
 }
+
+// Local presentation assets. Suggestions are opt-in and do not enumerate the user's gallery.
+export const gallerySamples = [
+  {
+    id: 'cover', zh: '演示封面', en: 'Slide cover',
+    artwork: '<rect width="320" height="192" fill="#172f55"/><circle cx="262" cy="162" r="136" fill="#4978ed"/><circle cx="234" cy="186" r="98" fill="#86bcff"/><circle cx="216" cy="224" r="83" fill="#b1edec"/><path d="M31 44h37" stroke="#72dedf" stroke-width="7"/><path d="M31 79h115M31 105h88" stroke="white" stroke-width="14"/>',
+  },
+  {
+    id: 'analytics', zh: '数据看板', en: 'Dashboard',
+    artwork: '<rect width="320" height="192" fill="#c7e9e1"/><rect x="24" y="18" width="272" height="156" rx="12" fill="white"/><circle cx="99" cy="99" r="39" fill="none" stroke="#60c6b6" stroke-width="26"/><path d="M99 60a39 39 0 0 1 35 57" stroke="#1b5360" stroke-width="26" fill="none"/><path d="M179 144v-37m28 37V75m28 69V90m28 54V52" stroke="#209689" stroke-width="17"/>',
+  },
+  {
+    id: 'workflow', zh: '操作流程', en: 'Workflow',
+    artwork: '<rect width="320" height="192" fill="#fff0d9"/><path d="M74 96h61V50h83m-83 46v46h83" stroke="#93614c" stroke-width="6" fill="none"/><rect x="22" y="68" width="85" height="56" rx="13" fill="#ea7651"/><rect x="183" y="22" width="113" height="56" rx="13" fill="#f3b043"/><rect x="183" y="114" width="113" height="56" rx="13" fill="#f9caa2"/>',
+  },
+].map(({artwork, ...item}) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="576" viewBox="0 0 320 192">${artwork}</svg>`;
+  return {...item,
+    file: (label: string) => new File([svg], label + '.svg', {type: 'image/svg+xml'})};
+});

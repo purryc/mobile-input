@@ -1,3 +1,16 @@
+# Local checks for 1.9.0-preview.1
+
+The 20 entries include the 13 original controls and seven new parameter widgets.
+Color remains under Parameters. Palette is the first of six cards in Archive.
+The 325-case historical corpus still describes only the original set.
+`tests/parameters.browser.ts` covers the number fields, dial and size lock in
+both languages and at desktop and narrow widths. `tests/workspace.browser.ts`
+checks the four groups, reference suggestions and actual canvas pixels.
+`tests/camera-video.browser.ts` uses injected media streams. Device permissions
+and physical camera quality require separate validation.
+
+## Earlier releases
+
 # Validation — 2026-11-16
 
 This table identifies runtime checks, not additional design rules. All 13 widgets have three semantic chip states, independent provenance, open/close, keyboard operation, disabled/loading previews, reset, current values and local event output. Bilingual layouts were checked at widths 1440, 1280, 1024 and 800 px. Old catalog entries and A2UI availability are retained separately.

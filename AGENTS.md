@@ -1,3 +1,18 @@
+# Component List publication
+
+- Publish the reviewed 1.9.0-preview.1 catalog to component-list and merge its source onto current main. Preserve standalone prompt styles and the pinned Work package. Never publish a browser automation endpoint.
+
+# Component List 1.9.0-preview.1
+
+- Work standalone web search integration supersedes the earlier preview-only scope. Only the Xiaoyi Work web composer and Component List share the task search host. Keep recognition and insertion rules in packages/core/workbuddy-demo-web-search.ts, composer wiring under apps/web/src/, typed widget and scoped CSS in packages/input-controls/src/, local-only transport and task demo host in packages/input-controls/example/, server in its scripts/ and tests in the existing test trees. Never deploy the local browser. Search only a settled explicit web request; protect local/private intent, task ownership, cancellation, undo, and unsent edits. Clicking the chip reveals the read-only browser inside the anchored widget above its progress, closing it does not cancel the search. Keep mobile and the original standalone worktree intact.
+
+- Web Search is the fourth immediate tool. Run the host task query in the background and automatically insert a matching excerpt with its source into the initiating draft. Never publish the local browser server.
+
+- Show project-folder suggestions inside File Picker and Media Gallery. Rename the sketch control to 手绘批注 (Freehand annotation) while preserving its sketch ID, the product and the historical intent snapshot.
+
+- Extend the original thirteen controls with seven numeric/angle entries, without a generic number widget. Preserve the original product, the thirteen-item comparison baseline and the historical intent corpus.
+- Place the mixed example first inside the collapsed Archive group. Group live cards by parameters, immediate tools, references, then Archive (palette, time, output, expert, connectors, skills). See package rules for source and QA.
+
 # Xiaoyi Work · home prompt styles and speech pauses
 
 - Use the shared 1.8.3 archive for the same inline widget markup as the local Xiaoyi prototype. Keep the separate Component List source unchanged. Default to Chip, save Blue, Bold or Black underline locally and leave agent capabilities as chips.

@@ -14,15 +14,24 @@ console.log('Verified base path, release artifacts and runtime isolation.');
 
 for(const name of ['catalog.json','catalog-schema.json','common_types.json']){const doc=JSON.parse(readFileSync(path.join(root,'generated',name),'utf8'));const refs=(v)=>{if(!v||typeof v!=='object')return;if(v.$ref){const [file,fragment]=v.$ref.split('#');const target=file?JSON.parse(readFileSync(path.join(root,'generated',file),'utf8')):doc;let value=target;for(const part of (fragment||'').split('/').filter(Boolean))value=value?.[part.replaceAll('~1','/').replaceAll('~0','~')];if(value===undefined)throw Error('Unresolved schema reference: '+v.$ref);}Object.values(v).forEach(refs);};refs(doc);}
 
-const inputKinds=['duration','color','font','palette','document','photo','scanner','sketch','expert','skills','connectors','formats','capture'];
-const registry=JSON.parse(readFileSync(path.join(root,'generated/registry.json'),'utf8'));
-for(const kind of inputKinds)if(!registry.components.some(c=>c.id==='input-'+kind))throw Error('Missing independent widget '+kind);
+const registry = JSON.parse(readFileSync(path.join(root, 'generated/registry.json'), 'utf8'));
+const inputControls = registry.provenance.inputControls;
+const downloads = readdirSync(path.join(root, 'generated/input-controls')).filter(name => name.endsWith('-widget.tsx'));
+if (downloads.length !== inputControls.kinds.length) throw Error('Widget source downloads do not match the current catalog');
+for (const kind of inputControls.kinds) {
+  const entry = registry.components.find(c => c.id === 'input-' + kind);
+  if (!entry?.export) throw Error('Missing independent widget ' + kind);
+  const download = path.join(root, 'generated/input-controls', path.basename(entry.source));
+  const source = fileURLToPath(new URL('../../../' + entry.source, import.meta.url));
+  if (!readFileSync(download).equals(readFileSync(source))) throw Error('Stale widget source ' + kind);
+}
 for(const name of ['design-expert-design.png','design-skill-ppt.png','design-format-pptx.png'])if(!existsSync(path.join(root,'input-controls/assets/xiaoyi-work',name)))throw Error('Missing input library asset '+name);
 
 const compactHtml=readFileSync(path.join(root,'xiaoyi-controls.html'),'utf8');
 if(!compactHtml.includes('/mobile-input/assets/'))throw Error('Incorrect compact library base path.');
 for(const match of compactHtml.matchAll(/(?:src|href)="(\/mobile-input\/assets\/[^"]+)"/g))if(!existsSync(path.join(root,match[1].replace('/mobile-input/',''))))throw Error('Missing compact entry resource '+match[1]);
 const {version} = JSON.parse(readFileSync(new URL('../../../packages/input-controls/package.json', import.meta.url), 'utf8'));
+if (version !== inputControls.version) throw Error('Widget contract and npm package versions differ');
 if (!existsSync(path.join(root, 'generated/input-controls', 'mobile-input-controls-' + version + '.tgz'))) {
   throw Error('Missing Xiaoyi npm download ' + version);
 }

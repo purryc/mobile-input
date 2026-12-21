@@ -1,8 +1,14 @@
 import {test,expect,type Page} from '@playwright/test';
 import {controlKinds} from '../src/types';
 import {definition} from '../example/choices';
-async function open(page:Page,kind:string){await page.goto('/#/'+kind);await page.locator('.ic-sentence-token').first().click();await expect(page.locator('.input-controls-popover')).toBeVisible();}
+async function open(page:Page,kind:string){
+  if(kind==='web-search')await page.route('**/__web-search/search',route=>route.abort());
+  await page.goto('/#/'+kind);
+  await page.locator('.ic-sentence-token').first().click();
+  await expect(page.locator('.input-controls-popover')).toBeVisible();
+}
 for(const kind of controlKinds)test(kind+' semantic states, keyboard, disabled, reset and isolated second instance',async({page})=>{
+ if(kind==='web-search')await page.route('**/__web-search/search',route=>route.abort());
  await page.goto('/#/'+kind);const token=page.locator('.ic-sentence-token').first();
  await expect(token).toHaveAttribute('data-semantic-state','needs-input');await expect(token.locator('.ic-chip-needs-plus')).toBeVisible();
  await expect(page.locator('.ic-optical-dash rect').first()).toHaveAttribute('stroke-dasharray','4 3.2');
@@ -10,9 +16,12 @@ for(const kind of controlKinds)test(kind+' semantic states, keyboard, disabled, 
  await token.focus();await page.keyboard.press('Enter');await expect(page.locator('.input-controls-popover')).toHaveCount(1);await page.keyboard.press('Escape');await expect(page.locator('.input-controls-popover')).toHaveCount(0);await expect(token).toBeFocused();
  await page.locator('.ic-demo-chip-remove').focus();await page.keyboard.press('Enter');await expect(page.locator('.input-controls-popover')).toHaveCount(0);await page.getByRole('button',{name:'Restore entry'}).click();
  await page.getByLabel('Semantic state',{exact:true}).selectOption('default-selected');await expect(token.locator('.ic-demo-chip-smart')).toHaveCount(0);await expect(page.locator('.ic-demo-chip-remove')).toHaveCount(1);
- await token.click();await page.locator('.ic-sentence-token').nth(1).click();await expect(page.locator('.input-controls-popover')).toHaveCount(1);await expect(page.getByRole('spinbutton')).toHaveValue('5');
+ await token.click();
+ if(kind==='sketch'||kind==='web-search') await page.keyboard.press('Escape');
+ await page.locator('.ic-sentence-token').nth(1).click();await expect(page.locator('.input-controls-popover')).toHaveCount(1);await expect(page.getByRole('spinbutton')).toHaveValue('5');
  await page.getByRole('button',{name:'Increase by one minute'}).click();await page.keyboard.press('Escape');await token.click();
  if(kind==='duration')await expect(page.getByRole('spinbutton')).toHaveValue('10');
+ if(kind==='sketch'||kind==='web-search') await page.keyboard.press('Escape');
  await page.getByLabel('Disabled',{exact:true}).check();await expect(token).toBeDisabled();await expect(page.locator('.input-controls-popover')).toHaveCount(0);
  await page.getByLabel('Disabled',{exact:true}).uncheck();await page.getByLabel('Loading',{exact:true}).check();await expect(page.locator('[aria-busy="true"]')).toBeVisible();await expect(token).toBeDisabled();
  await page.getByRole('button',{name:'Reset',exact:true}).click();await expect(token).toHaveAttribute('data-semantic-state','needs-input');
@@ -30,13 +39,13 @@ for(const kind of ['font','palette','expert','skills','connectors','formats'] as
 });
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64');
 test('files and images keep real bytes; images require confirmation and survive closing',async({page})=>{
- await open(page,'document');await page.locator('input[type=file]').setInputFiles({name:'a-very-long-product-reference-file-name.md',mimeType:'text/markdown',buffer:Buffer.from('# Fictional product\nLocal fixture')});await expect(page.getByTestId('current-value')).toContainText('a-very-long-product-reference-file-name.md');await page.getByRole('button',{name:'Confirm',exact:true}).click();
- await open(page,'photo');await page.locator('input[type=file]').setInputFiles({name:'product.png',mimeType:'image/png',buffer:png});await expect(page.getByTestId('current-value')).toContainText('"pendingImages": 1');await expect(page.locator('.controls-preview-stage>.ic-demo-materials .ic-demo-material')).toHaveCount(0);await page.getByRole('button',{name:'Close panel'}).click();await page.locator('.ic-sentence-token').first().click();await page.getByRole('button',{name:'Confirm images'}).click();await expect(page.getByTestId('current-value')).toContainText('product.png');await expect(page.getByTestId('current-value')).toContainText('"pendingImages": 0');
+ await open(page,'document');await page.locator('input[type=file]:not([webkitdirectory])').setInputFiles({name:'a-very-long-product-reference-file-name.md',mimeType:'text/markdown',buffer:Buffer.from('# Fictional product\nLocal fixture')});await expect(page.getByTestId('current-value')).toContainText('a-very-long-product-reference-file-name.md');await page.getByRole('button',{name:'Confirm',exact:true}).click();
+ await open(page,'photo');await page.locator('input[type=file]:not([webkitdirectory])').setInputFiles({name:'product.png',mimeType:'image/png',buffer:png});await expect(page.getByTestId('current-value')).toContainText('"pendingImages": 1');await expect(page.locator('.controls-preview-stage>.ic-demo-materials .ic-demo-material')).toHaveCount(0);await page.getByRole('button',{name:'Close panel'}).click();await page.locator('.ic-sentence-token').first().click();await page.getByRole('button',{name:'Confirm images'}).click();await expect(page.getByTestId('current-value')).toContainText('product.png');await expect(page.getByTestId('current-value')).toContainText('"pendingImages": 0');
  await page.getByRole('button',{name:'Preview product.png'}).click();await expect(page.getByRole('dialog',{name:'product.png'})).toBeVisible();await page.keyboard.press('Escape');await page.getByRole('button',{name:'Remove product.png'}).click();await expect(page.getByTestId('current-value')).not.toContainText('product.png');
 });
 test('scaled sketch drawing, undo, clear and confirmation',async({page})=>{
- await open(page,'sketch');const canvas=page.locator('.ic-agent-sketch-surface');const r=(await canvas.boundingBox())!;await page.mouse.move(r.x+15,r.y+20);await page.mouse.down();await page.mouse.move(r.x+r.width*.7,r.y+r.height*.7,{steps:10});await page.mouse.up();await expect(canvas.locator('polyline')).toHaveCount(1);await page.getByRole('button',{name:'Undo strokes'}).click();await expect(canvas.locator('polyline')).toHaveCount(0);
- await page.mouse.move(r.x+10,r.y+10);await page.mouse.down();await page.mouse.move(r.x+100,r.y+80,{steps:8});await page.mouse.up();await page.getByRole('button',{name:'Confirm'}).click();await expect(page.locator('.ic-demo-material')).toHaveCount(1);await page.locator('.ic-sentence-token').first().click();await expect(canvas.locator('polyline')).toHaveCount(1);await page.getByRole('button',{name:'Clear strokes'}).click();await expect(canvas.locator('polyline')).toHaveCount(0);
+ await open(page,'sketch');const canvas=page.locator('.ic-agent-sketch-surface');const r=(await canvas.boundingBox())!;await page.mouse.move(r.x+15,r.y+20);await page.mouse.down();await page.mouse.move(r.x+r.width*.7,r.y+r.height*.7,{steps:10});await page.mouse.up();await expect(canvas).toHaveAttribute('data-stroke-count', '1');await page.getByRole('button',{name:'Undo strokes'}).click();await expect(canvas).toHaveAttribute('data-stroke-count', '0');
+ await page.mouse.move(r.x+10,r.y+10);await page.mouse.down();await page.mouse.move(r.x+100,r.y+80,{steps:8});await page.mouse.up();await page.getByRole('button',{name:'Confirm'}).click();await expect(page.locator('.ic-demo-material')).toHaveCount(1);await page.locator('.ic-sentence-token').first().click();await expect(canvas).toHaveAttribute('data-stroke-count', '1');await page.getByRole('button',{name:'Clear strokes'}).click();await expect(canvas).toHaveAttribute('data-stroke-count', '0');
 });
 async function mediaFixture(page:Page){await page.addInitScript(()=>{const streams:MediaStream[]=[];(window as any).__testStreams=streams;function acquire(){const canvas=document.createElement('canvas');canvas.width=640;canvas.height=360;const ctx=canvas.getContext('2d')!;ctx.fillStyle='#426fe4';ctx.fillRect(0,0,640,360);const stream=canvas.captureStream(24);streams.push(stream);const timer=setInterval(()=>{ctx.fillRect(0,0,640,360);if(stream.getTracks().every(t=>t.readyState==='ended'))clearInterval(timer);},40);return Promise.resolve(stream);}Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:acquire});Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{value:acquire});});}
 test('scanner camera/crop/confirm plus camera release; screen recording real blob via injected browser stream',async({page})=>{
@@ -77,15 +86,16 @@ test('scanner camera/crop/confirm plus camera release; screen recording real blo
 test('permission denial is honest; late acquisition stops after closing',async({page})=>{
  await page.addInitScript(()=>Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:()=>Promise.reject(new DOMException('Denied','NotAllowedError'))}));await open(page,'scanner');await expect(page.getByRole('alert')).toContainText('Check permissions');await expect(page.getByTestId('current-value')).toContainText('"captures": []');
 });
-test('bilingual responsive layouts and loaded original assets for all 13 widgets',async({page},info)=>{
+test('bilingual responsive layouts and loaded original assets for all 21 widgets',async({page},info)=>{
  test.setTimeout(120000);
+ await page.route('**/__web-search/search',route=>route.fulfill({body:'{"result":null}\n'}));
  for(const width of [1440,1280,1024,800])for(const language of ['en','zh-CN'])for(const kind of controlKinds){
   await page.setViewportSize({width,height:960});await page.goto('/#/'+kind);const switcher=page.getByRole('button',{name:language==='zh-CN'?'中文':'English',exact:true});if(await switcher.count())await switcher.click();
-  await page.locator('.ic-sentence-token').first().click();const panel=page.locator('.input-controls-popover');await expect(panel).toBeVisible();await page.locator('.input-controls-popover img').evaluateAll(async es=>{await Promise.all(es.map(e=>(e as HTMLImageElement).decode().catch(()=>{})));});
-  expect(await page.locator('.input-controls-popover img').evaluateAll(es=>es.every(e=>(e as HTMLImageElement).naturalWidth>0))).toBe(true);
+  await page.locator('.ic-sentence-token').first().click();const panel=page.locator('.input-controls-popover');await expect(panel).toBeVisible();await panel.locator('img').evaluateAll(async es=>{await Promise.all(es.map(e=>(e as HTMLImageElement).decode().catch(()=>{})));});
+  expect(await panel.locator('img').evaluateAll(es=>es.every(e=>(e as HTMLImageElement).naturalWidth>0))).toBe(true);
   const r=(await panel.boundingBox())!;expect(r.x).toBeGreaterThanOrEqual(0);expect(r.x+r.width).toBeLessThanOrEqual(width);expect(r.y+r.height).toBeLessThanOrEqual(961);
   if(width===1280&&language==='zh-CN')await page.screenshot({path:info.outputPath(kind+'-zh.png')});
-  await page.getByRole('button',{name:language==='en'?'Close panel':'关闭辅助输入'}).click();
+  await panel.getByRole('button',{exact:true,name:kind==='web-search'?(language==='en'?'Hide web search':'收起网页搜索'):(language==='en'?'Close panel':'关闭辅助输入')}).click();
  }
 });
 test('late camera streams are stopped after owner changes and after hiding, including StrictMode',async({page})=>{
@@ -124,12 +134,14 @@ test('gallery only picks files; photo and scan reuse the same live camera', asyn
 
   await open(page, 'scanner');
   const mode = (name: string) => panel.getByRole('button', {name, exact: true});
-  await expect(mode('Photo')).toHaveAttribute('aria-pressed', 'true');
+  await expect(mode('Document scan')).toHaveAttribute('aria-pressed', 'true');
   await panel.screenshot({path: info.outputPath('camera-entry.png')});
   await expect(mode('Open camera')).toHaveCount(0);
   await expect(panel.locator('[data-phase=preview]')).toBeVisible();
   const viewport = panel.locator('.ic-demo-capture-viewport');
   const guide = () => viewport.evaluate(el => getComputedStyle(el,'::before').content);
+  expect(await guide()).toContain('+');
+  await mode('Photo').click();
   expect(await guide()).toBe('none');
   await panel.screenshot({path: info.outputPath('camera-photo.png')});
   await mode('Document scan').click();

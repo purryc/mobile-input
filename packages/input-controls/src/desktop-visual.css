@@ -259,11 +259,6 @@
   position: absolute; inset: 0; display: grid; place-items: center; padding: 8px;
   color: #f1f5fa; font-size: 14px; line-height: 20px; text-align: center; pointer-events: none;
 }
-.input-controls-theme .ic-demo-capture-panel[data-mode="scanner"] .ic-demo-capture-actions:has(.ic-camera-shutter) {
-  display: grid; grid-template-columns: repeat(2, auto); justify-content: center; align-items: center; min-height: 48px;
-}
-.ic-demo-capture-actions .ic-camera-shutter,
-.ic-demo-capture-actions .ic-camera-shutter + :last-child { grid-column: 1 / -1; justify-self: center; }
 .input-controls-theme .ic-demo-capture-actions button, .input-controls-theme .ic-demo-capture-modes button { min-height:36px; height:36px; padding:6px 10px; border-radius:14px; font-size:14px; }
 .input-controls-theme .ic-demo-capture-items { max-height:246px; overflow:auto; }
 

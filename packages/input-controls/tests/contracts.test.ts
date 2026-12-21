@@ -5,8 +5,9 @@ import {controlKinds,widgetWidths} from '../src/types';
 import {fromHex,toHex} from '../src/color-math';
 import {createSketchFile, eraseSketchAt} from '../src/sketch-geometry';
 import {stopMedia,waitForFrame} from '../src/capture-adapter';
-test('all 13 widget entries remain independent and exclude text polish',()=>{
- assert.equal(controlKinds.length,13);assert.equal(new Set(controlKinds).size,13);
+test('all 21 widget entries remain independent and exclude text polish',()=>{
+ assert.equal(controlKinds.length,21);assert.equal(new Set(controlKinds).size,21);
+ assert.ok(!new Set<string>(controlKinds).has('number'));
  for(const kind of controlKinds){assert.ok(widgetWidths[kind]>=288);assert.ok(readFileSync(new URL('../src/'+(kind==='photo'?'image':kind)+'-widget.tsx',import.meta.url),'utf8'));}
  for(const file of readdirSync(new URL('../src/',import.meta.url)).filter(f=>/\.tsx?$/.test(f))){const text=readFileSync(new URL('../src/'+file,import.meta.url),'utf8');assert.doesNotMatch(text,/from\s+["']\.\.\//,file);assert.doesNotMatch(text,/\/api\/|fetch\(|localStorage|WebSocket|navigator\.webdriver|renderWorkspaceRegionToCanvas/,file);}
 });
@@ -22,4 +23,17 @@ test('split strokes keep their ink in the adopted SVG and legacy points use blac
   assert.deepEqual(lines.map(line => line[0][2]), [blue, blue, undefined]);
   const svg = await createSketchFile(lines).text();
   assert.deepEqual([...svg.matchAll(/stroke="([^"]+)"/g)].map(match => match[1]), ['#356fe4', '#356fe4', '#171717']);
+});
+
+test('gallery hosts may confirm a selected suggestion without rendering another attachment strip', async () => {
+  const {createElement} = await import('react');
+  const {renderToStaticMarkup} = await import('react-dom/server');
+  const {ImageWidget} = await import('../src/image-widget');
+  const render = (selected: boolean, disabled = false) => renderToStaticMarkup(createElement(ImageWidget,{
+    suggestions: [{id:'cover', label:'Cover', thumbnail:'cover.svg', selected, disabled}],
+    onToggleSuggestion(){}, onChoose(){}, onDone(){},
+  })).match(/<button[^>]+ic-footer-confirm[^>]*>/)?.[0];
+  assert.match(render(false)!, /disabled/);
+  assert.doesNotMatch(render(true)!, /disabled/);
+  assert.match(render(true, true)!, /disabled/);
 });

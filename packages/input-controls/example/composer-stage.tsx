@@ -1,6 +1,6 @@
 import {ChevronDown, Folder, Pencil, ShieldCheck} from 'lucide-react';
 import {useLayoutEffect, useRef, type ReactNode} from 'react';
-import {assetUrl, InlineChip, useWidgetEnvironment, type WidgetKind} from '../src';
+import {assetUrl, InlineChip, parameterPresets, useWidgetEnvironment, type WidgetKind} from '../src';
 
 // The explicit training draft used by the Xiaoyi Work demo. Each preview shows
 // the part of that desktop composer directly behind its own parameter.
@@ -17,7 +17,7 @@ const draft: readonly Phrase[] = [
   ['ima 知识库', 'ima Knowledge Base', 'connectors'], ['中的产品资料。我会上传', '. I will upload '],
   ['产品图片', 'product images', 'photo'], ['，并提供纸质培训提纲的', ' and provide a '],
   ['扫描件', 'scanned outline', 'scanner'], ['作为内容参考。第二页的布局以我接下来绘制的', '. Base the second slide on my '],
-  ['手绘草图', 'layout sketch', 'sketch'], ['为参考。我会提供一张工作空间页面的', '. I will provide a '],
+  ['手绘批注', 'freehand annotation', 'sketch'], ['为参考。我会提供一张工作空间页面的', '. I will provide a '],
   ['参考截图', 'workspace screenshot', 'capture'], ['，供你参考视觉样式；再提供一段邀请成员流程的参考录屏，供你参考操作顺序和过渡效果。使用', ' and a recording of the invitation flow for reference. Use the '],
   ['演示设计专家', 'presentation expert', 'expert'], ['，选择', ' and the '],
   ['演示文稿制作', 'presentation skill', 'skills'], ['技能。输出格式选择', '. Deliver in '],
@@ -61,7 +61,7 @@ export function ComposerStage({kind, children, popover = false}: {kind: WidgetKi
   return <div className={popover ? "lite-popover-stage" : "lite-widget-stage"}>
     <div ref={panel} className="lite-widget-body">{children}</div>
     <div ref={crop} className="lite-preview-prose input-controls-theme" aria-hidden="true" inert>
-      <div className="lite-reference-composer ic-demo-composer" ref={scene}>
+      {!(kind in parameterPresets) && <div className="lite-reference-composer ic-demo-composer" ref={scene}>
         <div className="ic-wb-sentence-composer">
           {draft.map(([zh, en, tokenKind, value], index) => {
             const label = language === 'en' ? en : zh;
@@ -84,7 +84,7 @@ export function ComposerStage({kind, children, popover = false}: {kind: WidgetKi
           <Folder/>{language === 'en' ? 'Select workspace' : '选择工作空间'}<ChevronDown/>
           <ShieldCheck/>{language === 'en' ? 'Default permissions' : '默认权限'}<ChevronDown/>
         </div>
-      </div>
+      </div>}
     </div>
   </div>;
 }

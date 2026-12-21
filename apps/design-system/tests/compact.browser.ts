@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {test, expect} from '@playwright/test';
+import {controlKinds} from '../../../packages/input-controls/src/types';
 import manifest from '../../../packages/input-controls/package.json' with {type: 'json'};
 
 const site = process.env.DESIGN_SYSTEM_URL || 'http://127.0.0.1:5297/mobile-input/';
@@ -9,9 +10,16 @@ test('compact website offers the npm archive and copyable React code', async ({p
   const requests: string[] = [];
   page.on('request', request => requests.push(request.url()));
   await page.goto(site + 'xiaoyi-controls.html#/duration');
-  await expect(page.locator('.lite-card')).toHaveCount(13);
+  await expect(page.locator('.lite-card')).toHaveCount(controlKinds.length);
   await expect(page.locator('.site-header')).toHaveCount(0);
-  await expect(page.locator('.lite-widget-preview[open]')).toHaveCount(13);
+  await expect(page.locator('.lite-widget-preview[open]')).toHaveCount(controlKinds.length);
+  const cards = await page.locator('.lite-card').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-widget')));
+  expect([...cards].sort()).toEqual([...controlKinds].sort());
+  const archived = ['palette', 'duration', 'formats', 'expert', 'connectors', 'skills'];
+  const lastGroup = page.locator('.lite-group').last();
+  await expect(lastGroup).toHaveAttribute('aria-labelledby', 'group-archive');
+  expect(await lastGroup.locator('.lite-card').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-widget')))).toEqual(archived);
+  expect(cards.slice(-archived.length)).toEqual(archived);
 
   const filename = 'mobile-input-controls-' + manifest.version + '.tgz';
   const download = page.waitForEvent('download');

@@ -1,6 +1,7 @@
 import {MaterialCardView} from "@mobile-input/controls/attachment-card";
 import {AgentComposer} from "./agent-input-view";
-import { useId, useRef, type ReactNode } from "react";
+import { TaskWebSearch } from "../../../packages/input-controls/example/task-web-search";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUp,
   Camera,
@@ -87,6 +88,12 @@ export function WorkbuddyDemoComposer({
   const anchorRoot = useRef<HTMLDivElement>(null);
   const controlsId = useId();
   const boundScans = draft.captures?.filter(item => item.kind === "scanner" && item.confirmed) ?? [];
+  const [searchOwner, armSearch] = useState<string>();
+  const [composing, setComposing] = useState(false);
+  useEffect(() => {
+    armSearch(undefined);
+    setComposing(false);
+  }, [draft.id]);
   const pendingSketch = Object.entries(draft.sketches).find(
     ([, lines]) => lines.length,
   );
@@ -210,7 +217,7 @@ export function WorkbuddyDemoComposer({
               aria-pressed={phase !== "idle"}
               data-phase={phase}
               disabled={busy || drawing || phase === "stopping"}
-              onClick={toggleVoice}
+              onClick={() => {armSearch(draft.id);toggleVoice();}}
             >
               <Mic size={20} />
             </button>
@@ -250,6 +257,8 @@ export function WorkbuddyDemoComposer({
           </div>
         )}
         <div
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
           onKeyDown={(event) => {
             if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
               event.preventDefault();
@@ -273,6 +282,7 @@ export function WorkbuddyDemoComposer({
             onFocus={stopForTyping}
             onSelect={polish.select}
             onChange={(text) => {
+              armSearch(draft.id);
               editText(draft.id, text);
             }}
 
@@ -385,6 +395,16 @@ export function WorkbuddyDemoComposer({
               open: openParameter,
             }}
           />
+          <TaskWebSearch key={draft.id} text={draft.text} language={language}
+            enabled={searchOwner===draft.id && !composing && !busy && !polish.pending && phase==='idle'}
+            edit={change=>{
+              const current=model.latest.current;
+              if(current?.active!==draft.id)return;
+              const live=current.drafts.find(item=>item.id===draft.id);
+              if(!live)return;
+              const next=change(live.text);
+              if(next!==live.text)editText(live.id,next);
+            }}/>
         </div>
       </AgentComposer>
       <div className="wb-composer-options">

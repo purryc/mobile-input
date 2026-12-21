@@ -35,3 +35,16 @@ export type {ChoiceWidgetProps} from "./choice-widget";
 export * from "./document-file-list";
 
 export * from "./widget-footer";
+
+export * from './parameter-presets';
+export * from './opacity-widget';
+export * from './corner-radius-widget';
+export * from './angle-widget';
+export * from './font-size-widget';
+export * from './spacing-widget';
+export * from './stroke-width-widget';
+export * from './size-widget';
+
+export * from './project-references';
+export * from './web-search-widget';
+export type {DocumentSuggestion, ProjectSource} from './reference-suggestions';

@@ -48,12 +48,11 @@ try {
     },
     include: ['main.tsx', 'examples/*.tsx'],
   }));
-  const widgets = ['duration', 'color', 'font', 'palette', 'document', 'image', 'scanner',
-    'sketch', 'expert', 'skills', 'connectors', 'formats', 'capture'];
   execFileSync(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     const api = await import('@mobile-input/controls');
-    assert.equal(api.controlKinds.length, 13);
+    assert.equal(api.controlKinds.length, 21);
+    assert.ok(!('NumberWidget' in api));
     const {createElement} = await import('react');
     const {renderToStaticMarkup} = await import('react-dom/server');
     const props = {owner:'draft', language:'en', onEvent() {},
@@ -92,7 +91,8 @@ try {
     assert.match(renderToStaticMarkup(createElement(api.ExpertWidget,expertProps)), /aria-label="Senior software engineer"[^>]*aria-pressed="true"/);
     assert.doesNotMatch(renderToStaticMarkup(createElement(api.ExpertWidget,{...expertProps,definition:{...api.expertsDefinition,options:[]}})), /Senior software engineer/);
     assert.equal(typeof api.InlineChip, 'function');
-    for (const name of ${JSON.stringify(widgets)}) {
+    for (const kind of api.controlKinds) {
+      const name = kind === 'photo' ? 'image' : kind;
       const entry = await import('@mobile-input/controls/' + name + '-widget');
       assert.ok(Object.values(entry).some(value => typeof value === 'function'));
     }
@@ -119,7 +119,7 @@ try {
   await expect(panel.getByRole('spinbutton')).toHaveValue('11');
   await panel.getByRole('button', {name: '确认', exact: true}).click();
   await expect(page.getByRole('button', {name: '演讲时长 11分钟'})).toBeVisible();
-  console.log('Verified npm installation, 13 imports, types, assets and the production React example.');
+  console.log('Verified npm installation, 21 imports, types, assets and the production React example.');
 } finally {
   await browser?.close();
   if (server) await new Promise(resolveClose => server.httpServer.close(resolveClose));

@@ -1,0 +1,136 @@
+import {expect, test} from '@playwright/test';
+import {controlKinds} from '../src/types';
+
+for (const width of [1440, 390]) {
+  test('group navigation, archive and reference ownership at ' + width, async ({page}) => {
+    await page.setViewportSize({width, height: 844});
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value: () => {
+        document.body.dataset.cameraRequest = 'unexpected';
+        throw new Error('Gallery requested the camera');
+      }});
+    });
+    await page.goto('/compact.html#/references');
+    await expect(page.locator('.lite-divider')).toHaveText(['参数调节','即时工具','参考引用',/Archive.*展开/]);
+    const archive = page.getByRole('button', {name: /Archive.*展开/});
+    await expect(archive).toHaveAttribute('aria-expanded','false');
+    await expect(page.locator('#archive-content')).toBeHidden();
+    await expect(page.locator('.lite-card:visible')).toHaveCount(15);
+    await expect(page.locator('.lite-sentence-example')).toHaveCount(0);
+    await archive.click();
+    await expect(page.locator('#archive-content .lite-sentence-example')).toBeInViewport();
+    await expect(page.locator('#archive-content .lite-card:visible')).toHaveCount(6);
+    await expect(page.locator('#archive-content').locator(':scope > :first-child')).toHaveClass('lite-sentence-example');
+    const ids = await page.locator('.lite-card').evaluateAll(cards => cards.map(card => card.getAttribute('data-widget')));
+    expect([...ids].sort()).toEqual([...controlKinds].sort());
+    const groupKinds = (id: string) => page.locator('[aria-labelledby="group-' + id + '"] .lite-card')
+      .evaluateAll(cards => cards.map(card => card.getAttribute('data-widget')));
+    expect(await groupKinds('parameters')).toEqual(['opacity', 'corner-radius', 'angle', 'font-size', 'spacing', 'stroke-width', 'size', 'color', 'font']);
+    expect(await groupKinds('archive')).toEqual(['palette', 'duration', 'formats', 'expert', 'connectors', 'skills']);
+    expect(await groupKinds('tools')).toEqual(['capture', 'scanner', 'sketch', 'web-search']);
+    expect(await groupKinds('references')).toEqual(['document', 'photo']);
+    const gallery = page.locator('[data-widget=photo]');
+    const inline = gallery.locator('.lite-inline-panel');
+    const entry = gallery.locator('[data-example=needs-input] .ic-sentence-token');
+    await expect(inline.locator('.ic-gallery-suggestions button')).toHaveCount(3);
+    await inline.getByRole('button', {name:'数据看板'}).click();
+    await expect(inline.locator('.ic-demo-material')).toHaveCount(1);
+    await inline.getByRole('button', {name:'重置'}).click();
+    await expect(inline.locator('.ic-demo-material')).toHaveCount(0);
+    await entry.click();
+    const popup = page.locator('.input-controls-popover');
+    const covers = popup.getByRole('button', {name:'演示封面', exact:true});
+    await covers.click();
+    await expect(covers).toHaveAttribute('aria-pressed','true');
+    await covers.click();
+    await expect(popup.getByRole('button',{name:'确认图片选择'})).toBeDisabled();
+    await covers.click();
+    await popup.getByRole('button',{name:'操作流程',exact:true}).click();
+    await expect(entry).toHaveAttribute('data-semantic-state','needs-input');
+    await page.keyboard.press('Escape');
+    await entry.click();
+    await expect(popup.locator('.ic-gallery-suggestions [aria-pressed=true]')).toHaveCount(2);
+    await popup.getByRole('button',{name:'确认图片选择'}).click();
+    await expect(entry).toContainText('+1');
+    await entry.click();
+    await expect(covers).toBeDisabled();
+    await popup.getByRole('button',{name:'移除 演示封面.svg'}).click();
+    await expect(covers).toBeEnabled();
+    await expect(entry).toContainText('操作流程');
+    await popup.getByRole('button',{name:'移除 操作流程.svg'}).click();
+    await expect(entry).toHaveAttribute('data-semantic-state','needs-input');
+    await page.keyboard.press('Escape');
+    await expect(inline.locator('.ic-demo-material')).toHaveCount(0);
+    await expect(page.locator('body')).not.toHaveAttribute('data-camera-request','unexpected');
+    await page.getByRole('button', {name:'EN',exact:true}).click();
+    await expect(page.locator('.lite-divider')).toHaveText(['Parameters','Instant tools','References',/Archive.*Collapse/]);
+    const toggle = page.locator('.lite-archive-toggle');
+    await toggle.press('Space');
+    await expect(toggle).toHaveAccessibleName('Archive Expand');
+    await expect(page.locator('#archive-content')).toBeHidden();
+    await expect(inline.getByRole('button',{name:'Slide cover'})).toBeEnabled();
+    await page.locator('.lite-jumps').getByText('Archive').click();
+    await expect(page.locator('#group-archive')).toBeInViewport();
+    await expect(toggle).toHaveAttribute('aria-expanded','true');
+    await expect(page.locator('#sentence-heading')).toBeInViewport();
+    const time = page.locator('[data-widget=duration] .lite-inline-panel');
+    await time.getByRole('button',{name:'Increase by 1 sec'}).click();
+    await toggle.click();
+    await expect(page.locator('#archive-content')).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await toggle.press('Enter');
+    await expect(time.getByRole('spinbutton')).toHaveValue('16');
+    await toggle.click();
+    await page.evaluate(() => { location.hash = '/skills'; });
+    await expect(page.locator('[data-widget=skills]')).toBeInViewport();
+    await toggle.click();
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-expanded','false');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+
+  test('drawing in the workspace writes real pixels and preserves them after removal at '+width, async ({page}) => {
+    await page.setViewportSize({width, height:844});
+    await page.goto('/compact.html#/sketch');
+    const entry = page.locator('[data-widget=sketch] [data-example=needs-input] .ic-sentence-token');
+    await entry.click();
+    const modal = page.locator('dialog.ic-sketch-workspace[open]');
+    const canvas = modal.locator('canvas');
+    const drawn = () => canvas.evaluate((node: HTMLCanvasElement) =>
+      node.getContext('2d')!.getImageData(0,0,node.width,node.height).data.some(v=>v!==0));
+    await expect.poll(drawn).toBe(false);
+    const bounds = (await canvas.boundingBox())!;
+    expect(bounds.width).toBeGreaterThan(width > 1000 ? 800 : 290);
+    await modal.getByRole('button', {name:'红色'}).click();
+    await page.mouse.move(bounds.x + 30, bounds.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + bounds.width - 30, bounds.y + bounds.height - 20, {steps:8});
+    await page.mouse.up();
+    await expect.poll(drawn).toBe(true);
+    await modal.getByRole('button',{name:'确认',exact:true}).click();
+    await expect(entry).toHaveAttribute('data-semantic-state','object-bound');
+    await entry.click();
+    await modal.getByRole('button',{name:'查看 布局草图.svg'}).click();
+    await expect(modal.locator('.ic-demo-modal img')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(modal).toBeVisible();
+    await modal.getByRole('button',{name:'移除 布局草图.svg'}).click();
+    await expect.poll(drawn).toBe(true);
+    await modal.getByRole('button',{name:'清空笔迹'}).click();
+    await expect.poll(drawn).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(entry).toBeFocused();
+  });
+}
+
+test('recommendations are editable and never change another instance', async ({page}) => {
+  await page.goto('/compact.html#/opacity');
+  const entry = page.locator('[data-widget=opacity] [data-example=ambiguous-recommendation] .ic-sentence-token');
+  await entry.click();
+  const popup = page.locator('.input-controls-popover');
+  await expect(popup.getByRole('spinbutton')).toHaveValue('50');
+  await popup.getByRole('spinbutton').fill('60');
+  await popup.locator('.ic-footer-confirm').click();
+  await expect(entry).toHaveText('60%');
+  await expect(page.locator('[data-widget=opacity] .lite-inline-panel input[type=number]')).toHaveValue('80');
+});

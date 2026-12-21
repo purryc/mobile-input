@@ -266,41 +266,80 @@
     "en": "Desktop · Reference files",
     "design": "https://www.figma.com/design/ApFLno64NcMoA17MiPFfZh?node-id=2609-121577",
     "states": "Needs input / Default selected / Ambiguous recommendation; open, focus, pressed, disabled, loading",
-    "params": "Controlled props; see source and English handoff",
-    "events": "Host callbacks; see typed props"
+    "params": "project?: ProjectSource, suggestions?: DocumentSuggestion[], materials?: DocumentFile[]",
+    "events": "onChoose, onAddSuggestion?(id), onPreviewMaterial?(id), onRemoveMaterial?(id), onDone?",
+    "aliases": [
+      "文件选择",
+      "项目推荐",
+      "推荐文件",
+      "project picks"
+    ]
   },
   "input-photo": {
     "export": "ImageWidget",
     "category": "materials",
     "source": "packages/input-controls/src/image-widget.tsx",
-    "zh": "桌面·图片",
-    "en": "Desktop · Image",
+    "zh": "桌面·图库",
+    "en": "Desktop · Media gallery",
     "design": "https://www.figma.com/design/ApFLno64NcMoA17MiPFfZh?node-id=2609-121577",
     "states": "Needs input / Default selected / Ambiguous recommendation; open, focus, pressed, disabled, loading",
-    "params": "Controlled props; see source and English handoff",
-    "events": "Host callbacks; see typed props"
+    "params": "project?: ProjectSource, suggestions?: GallerySuggestion[], canConfirm?: boolean",
+    "events": "onChoose, onToggleSuggestion?(id), onDone",
+    "aliases": [
+      "图片",
+      "照片",
+      "推荐图片",
+      "内容推荐",
+      "项目推荐",
+      "project picks",
+      "photo",
+      "image",
+      "suggestions"
+    ],
+    "adoption": "standalone-react-preview"
   },
   "input-scanner": {
     "export": "ScannerWidget",
     "category": "materials",
     "source": "packages/input-controls/src/scanner-widget.tsx",
-    "zh": "桌面·文档扫描",
-    "en": "Desktop · Document scanning",
+    "zh": "桌面·拍照／录像／文档扫描",
+    "en": "Desktop · Photo / Video / Document scan",
     "design": "https://www.figma.com/design/ApFLno64NcMoA17MiPFfZh?node-id=2609-121577",
     "states": "Needs input / Default selected / Ambiguous recommendation; open, focus, pressed, disabled, loading",
-    "params": "Controlled props; see source and English handoff",
-    "events": "Host callbacks; see typed props"
+    "params": "initialCameraMode?: 'photo' | 'video' | 'scan', deferCameraUntilSelection?, adapter?, items, language",
+    "events": "onAdd(item), onRemove(id), onConfirm(), onCancel?(), onBusy?(busy)",
+    "aliases": [
+      "摄像头",
+      "相机",
+      "扫描件",
+      "文档扫描",
+      "拍摄视频",
+      "camera",
+      "camera recording",
+      "document scanning"
+    ],
+    "adoption": "standalone-react-preview"
   },
   "input-sketch": {
     "export": "SketchWidget",
     "category": "materials",
     "source": "packages/input-controls/src/sketch-widget.tsx",
-    "zh": "桌面·手绘画板",
-    "en": "Desktop · Sketch",
+    "zh": "桌面·手绘批注",
+    "en": "Desktop · Freehand annotation",
     "design": "https://www.figma.com/design/ApFLno64NcMoA17MiPFfZh?node-id=2609-121577",
     "states": "Needs input / Default selected / Ambiguous recommendation; open, focus, pressed, disabled, loading",
-    "params": "Controlled props; see source and English handoff",
-    "events": "Host callbacks; see typed props"
+    "params": "strokes: number[][][], busy?, canReset?",
+    "events": "onChange(strokes), onActive(active), onEnd?(strokes), onReset?(), onAdopt()",
+    "aliases": [
+      "手绘画板",
+      "手绘画布",
+      "草图",
+      "画板",
+      "sketchpad",
+      "sketch canvas",
+      "drawing"
+    ],
+    "adoption": "standalone-react-preview"
   },
   "input-expert": {
     "export": "ExpertWidget",
@@ -356,5 +395,141 @@
     "states": "Needs input / Default selected / Ambiguous recommendation; open, focus, pressed, disabled, loading",
     "params": "Controlled props; see source and English handoff",
     "events": "Host callbacks; see typed props"
+  },
+  "input-opacity": {
+    "export": "OpacityWidget",
+    "category": "parameters",
+    "source": "packages/input-controls/src/opacity-widget.tsx",
+    "zh": "桌面·透明度",
+    "en": "Desktop · Opacity",
+    "aliases": [
+      "不透明度",
+      "透明",
+      "alpha",
+      "transparency"
+    ],
+    "states": "Needs input / Selected / Recommendation / Focus / Disabled / Loading",
+    "params": "value: number, disabled?, canReset?, min?, max?, step?, unit?",
+    "events": "onChange(value: number), onReset?(), onDone?()",
+    "adoption": "standalone-react-preview"
+  },
+  "input-corner-radius": {
+    "export": "CornerRadiusWidget",
+    "category": "parameters",
+    "source": "packages/input-controls/src/corner-radius-widget.tsx",
+    "zh": "桌面·圆角",
+    "en": "Desktop · Corner radius",
+    "aliases": [
+      "圆角半径",
+      "圆角大小",
+      "border radius"
+    ],
+    "states": "Needs input / Selected / Recommendation / Focus / Disabled / Loading",
+    "params": "value: number, disabled?, canReset?, min?, max?, step?, unit?",
+    "events": "onChange(value: number), onReset?(), onDone?()",
+    "adoption": "standalone-react-preview"
+  },
+  "input-angle": {
+    "export": "AngleWidget",
+    "category": "parameters",
+    "source": "packages/input-controls/src/angle-widget.tsx",
+    "zh": "桌面·角度",
+    "en": "Desktop · Angle",
+    "aliases": [
+      "旋转",
+      "角度调节",
+      "旋钮",
+      "rotation",
+      "rotate",
+      "dial"
+    ],
+    "states": "Needs input / Selected / Recommendation / Focus / Disabled / Loading",
+    "params": "value: number, disabled?, canReset?",
+    "events": "onChange(value: number), onReset?(), onDone?()",
+    "adoption": "standalone-react-preview"
+  },
+  "input-font-size": {
+    "export": "FontSizeWidget",
+    "category": "parameters",
+    "source": "packages/input-controls/src/font-size-widget.tsx",
+    "zh": "桌面·字号",
+    "en": "Desktop · Font size",
+    "aliases": [
+      "文字大小",
+      "字体大小",
+      "text size"
+    ],
+    "states": "Needs input / Selected / Recommendation / Focus / Disabled / Loading",
+    "params": "value: number, disabled?, canReset?, min?, max?, step?, unit?",
+    "events": "onChange(value: number), onReset?(), onDone?()",
+    "adoption": "standalone-react-preview"
+  },
+  "input-spacing": {
+    "export": "SpacingWidget",
+    "category": "parameters",
+    "source": "packages/input-controls/src/spacing-widget.tsx",
+    "zh": "桌面·间距",
+    "en": "Desktop · Spacing",
+    "aliases": [
+      "元素间距",
+      "间隔",
+      "gap"
+    ],
+    "states": "Needs input / Selected / Recommendation / Focus / Disabled / Loading",
+    "params": "value: number, disabled?, canReset?, min?, max?, step?, unit?",
+    "events": "onChange(value: number), onReset?(), onDone?()",
+    "adoption": "standalone-react-preview"
+  },
+  "input-stroke-width": {
+    "export": "StrokeWidthWidget",
+    "category": "parameters",
+    "source": "packages/input-controls/src/stroke-width-widget.tsx",
+    "zh": "桌面·线宽",
+    "en": "Desktop · Stroke width",
+    "aliases": [
+      "线条粗细",
+      "描边宽度",
+      "line width"
+    ],
+    "states": "Needs input / Selected / Recommendation / Focus / Disabled / Loading",
+    "params": "value: number, disabled?, canReset?, min?, max?, step?, unit?",
+    "events": "onChange(value: number), onReset?(), onDone?()",
+    "adoption": "standalone-react-preview"
+  },
+  "input-size": {
+    "export": "SizeWidget",
+    "category": "parameters",
+    "source": "packages/input-controls/src/size-widget.tsx",
+    "zh": "桌面·尺寸",
+    "en": "Desktop · Size",
+    "aliases": [
+      "宽高",
+      "锁定比例",
+      "aspect ratio",
+      "元素大小",
+      "元素尺寸",
+      "element size"
+    ],
+    "states": "Needs input / Selected / Recommendation / Focus / Disabled / Loading",
+    "params": "value: {width: number, height: number, locked: boolean}, disabled?, canReset?, min?, max?, step?, unit?",
+    "events": "onChange(value: SizeValue), onReset?(), onDone?()",
+    "adoption": "standalone-react-preview"
+  },
+  "input-web-search": {
+    "export": "WebSearchWidget",
+    "category": "materials",
+    "zh": "桌面·网页搜索",
+    "en": "Desktop · Web Search",
+    "aliases": [
+      "网页引用",
+      "画中画浏览器",
+      "web search",
+      "picture-in-picture"
+    ],
+    "states": "Needs input / Selected / Recommendation / Searching / Preview / No match / Disconnected",
+    "params": "adapter?, start, id?, anchor?, expanded?, inline?",
+    "events": "onReference({url, title, text}), onPhase(phase), onClose()",
+    "adoption": "standalone-react-preview",
+    "source": "packages/input-controls/src/web-search-widget.tsx"
   }
 }

@@ -10,7 +10,7 @@ import {
   Palette,
   Type,
   Timer,
-  ScanLine,
+  Camera,
   Monitor,
   Image,
   Pencil,
@@ -28,6 +28,7 @@ import type {
 import { useWidgetEnvironment, assetUrl } from "./environment";
 import { FontSample } from "./font-specimen";
 import { DocumentFileList } from "./document-file-list";
+import {parameterPaths} from './optical-icons';
 const icons = {
   duration: Timer,
   color: Palette,
@@ -35,7 +36,7 @@ const icons = {
   palette: Palette,
   document: FileText,
   photo: Image,
-  scanner: ScanLine,
+  scanner: Camera,
   sketch: Pencil,
   expert: UserRound,
   skills: Wrench,
@@ -105,7 +106,13 @@ export function ControlIcon({
   kind: DemoControlKind;
   size?: number;
 }) {
-  const Icon = icons[kind];
+  if (!(kind in icons)) {
+    return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d={parameterPaths[kind as keyof typeof parameterPaths]} stroke="currentColor" strokeWidth={1.8}
+        strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>;
+  }
+  const Icon = icons[kind as keyof typeof icons];
   return <Icon size={size} />;
 }
 /** Same choice component used by the composer and the all-controls showcase. */

@@ -1,5 +1,6 @@
 import {test,expect,type Locator} from '@playwright/test';
-import {controlKinds,type WidgetKind} from '../src/types';
+import {prototypeKinds as controlKinds} from '../src/types';
+type WidgetKind = typeof controlKinds[number];
 const sourceUrl=process.env.XIAOYI_DEMO_URL;
 test('time picker uses the unit ranges and presets from the reference', async({page})=>{
   await page.goto('/compact.html#/duration');
@@ -59,7 +60,7 @@ function surface(element: Locator) {
   }, undefined, {timeout: 5000});
 }
 
-test('all 13 Lumina panels retain Xiaoyi geometry and share a material across hosts', async ({page, context}, info) => {
+test('the original 13 entries share Xiaoyi geometry except for the expanded artboard and adjustable panels', async ({page, context}, info) => {
   test.skip(!sourceUrl, 'Set XIAOYI_DEMO_URL to the running original demo for runtime comparison.');
   test.setTimeout(90_000);
   const source = await context.newPage();
@@ -90,6 +91,10 @@ test('all 13 Lumina panels retain Xiaoyi geometry and share a material across ho
       expect(inlineStyle.blur).toContain('blur(12px)');
       expect(inlineStyle.gradient).toContain('linear-gradient(');
       if (kind === 'duration' || kind === 'formats') await expect(inline).toHaveCSS('width','432px');
+      else if (kind === 'sketch') {
+        await expect(inline).toHaveCSS('width', '560px');
+        await expect(inline.locator('canvas.ic-agent-sketch-surface')).toBeVisible();
+      }
       else await expect(inline).toHaveCSS('width', await originalSurface.evaluate(el => getComputedStyle(el).width));
       await expect(inline.locator('.ic-widget-footer')).toBeVisible();
       for (const selector of detailSelectors[kind]) {
@@ -108,6 +113,9 @@ test('all 13 Lumina panels retain Xiaoyi geometry and share a material across ho
       await selectedChip.click();
       const popover = page.locator('.input-controls-popover');
       await expect(popover).toHaveCSS('box-shadow', 'none');
+      if (kind === 'sketch') {
+        expect((await popover.locator('canvas').boundingBox())!.width).toBeGreaterThan((await inline.boundingBox())!.width);
+      }
       expect.soft(await surface(popover.locator('.ic-live-wb-aux')), kind + ' anchored glass').toEqual(inlineStyle);
       await popover.screenshot({path: info.outputPath(kind + '-anchored.png')});
       await page.keyboard.press('Escape');

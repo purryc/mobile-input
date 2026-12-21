@@ -1,0 +1,52 @@
+/* The drawing and the saved attachment share a single aspect ratio. The paper
+   texture stays outside the pixel buffer and is never included in the export. */
+.input-controls-theme canvas.ic-agent-sketch-surface {
+  display: block;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 328 / 192;
+  padding: 0;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+.input-controls-theme canvas.ic-agent-sketch-surface:focus-visible {
+  outline: 2px solid var(--ic-demo-accent);
+  outline-offset: 2px;
+}
+.input-controls-theme canvas.ic-agent-sketch-surface[aria-disabled="true"] {
+  cursor: default;
+}
+
+dialog.ic-sketch-workspace:not([open]) { display: none; }
+dialog.ic-sketch-workspace[open] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-sizing: border-box;
+  /* Leave room for the toolbar and footer. Short windows scroll inside the panel. */
+  width: min(1000px, calc(100vw - 32px), max(360px, calc((100dvh - 240px) * 328 / 192 + 32px)));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  overscroll-behavior: contain;
+}
+dialog.ic-sketch-workspace::backdrop {
+  background: rgb(26 39 66 / 22%);
+  backdrop-filter: blur(4px);
+}
+.ic-sketch-workspace .ic-demo-widget-wrap .ic-live-wb-aux {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ic-sketch-workspace .ic-sketch-toolbar,
+.ic-sketch-workspace .ic-widget-footer { flex: none; }
+.ic-sketch-workspace .ic-demo-widget-wrap canvas.ic-agent-sketch-surface {
+  background: radial-gradient(circle, rgb(102 128 162 / 24%) .8px, transparent 1px)
+    center / 18px 18px #fff;
+  box-shadow: inset 0 0 0 1px var(--ic-demo-glass-edge);
+}

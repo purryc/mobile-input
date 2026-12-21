@@ -610,19 +610,19 @@
     "input-photo": {
       "kind": "shared",
       "sharedOwner": "input-photo",
-      "reason": "Independent controlled React source extracted from Xiaoyi Work. No runtime or A2UI dependency.",
+      "reason": "Independent React control extended from the original Xiaoyi Work implementation. New preview features are local to the package.",
       "source": "packages/input-controls/src/image-widget.tsx"
     },
     "input-scanner": {
       "kind": "shared",
       "sharedOwner": "input-scanner",
-      "reason": "Independent controlled React source extracted from Xiaoyi Work. No runtime or A2UI dependency.",
+      "reason": "Independent React control extended from the original Xiaoyi Work implementation. New preview features are local to the package.",
       "source": "packages/input-controls/src/scanner-widget.tsx"
     },
     "input-sketch": {
       "kind": "shared",
       "sharedOwner": "input-sketch",
-      "reason": "Independent controlled React source extracted from Xiaoyi Work. No runtime or A2UI dependency.",
+      "reason": "Independent React control extended from the original Xiaoyi Work implementation. New preview features are local to the package.",
       "source": "packages/input-controls/src/sketch-widget.tsx"
     },
     "input-expert": {
@@ -654,6 +654,54 @@
       "sharedOwner": "input-capture",
       "reason": "Independent controlled React source extracted from Xiaoyi Work. No runtime or A2UI dependency.",
       "source": "packages/input-controls/src/capture-widget.tsx"
+    },
+    "input-opacity": {
+      "kind": "shared",
+      "sharedOwner": "input-opacity",
+      "reason": "Independent React parameter control. No product integration or A2UI registration.",
+      "source": "packages/input-controls/src/opacity-widget.tsx"
+    },
+    "input-corner-radius": {
+      "kind": "shared",
+      "sharedOwner": "input-corner-radius",
+      "reason": "Independent React parameter control. No product integration or A2UI registration.",
+      "source": "packages/input-controls/src/corner-radius-widget.tsx"
+    },
+    "input-angle": {
+      "kind": "shared",
+      "sharedOwner": "input-angle",
+      "reason": "Independent React parameter control. No product integration or A2UI registration.",
+      "source": "packages/input-controls/src/angle-widget.tsx"
+    },
+    "input-font-size": {
+      "kind": "shared",
+      "sharedOwner": "input-font-size",
+      "reason": "Independent React parameter control. No product integration or A2UI registration.",
+      "source": "packages/input-controls/src/font-size-widget.tsx"
+    },
+    "input-spacing": {
+      "kind": "shared",
+      "sharedOwner": "input-spacing",
+      "reason": "Independent React parameter control. No product integration or A2UI registration.",
+      "source": "packages/input-controls/src/spacing-widget.tsx"
+    },
+    "input-stroke-width": {
+      "kind": "shared",
+      "sharedOwner": "input-stroke-width",
+      "reason": "Independent React parameter control. No product integration or A2UI registration.",
+      "source": "packages/input-controls/src/stroke-width-widget.tsx"
+    },
+    "input-size": {
+      "kind": "shared",
+      "sharedOwner": "input-size",
+      "reason": "Independent React parameter control. No product integration or A2UI registration.",
+      "source": "packages/input-controls/src/size-widget.tsx"
+    },
+    "input-web-search": {
+      "kind": "shared",
+      "sharedOwner": "input-web-search",
+      "reason": "Independent React browser view with host-owned sessions.",
+      "source": "packages/input-controls/src/web-search-widget.tsx"
     }
   }
 }

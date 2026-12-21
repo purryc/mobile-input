@@ -7,7 +7,7 @@ const ids = {
 for (const width of [1440,390]) for (const en of [false,true]) {
   test(`capability presets work in both entries at ${width} ${en?'en':'zh'}`, async ({page}) => {
     await page.setViewportSize({width,height:1000});
-    await page.goto('/compact.html');
+    await page.goto('/compact.html#/archive');
     if(en) await page.getByRole('button',{name:'EN',exact:true}).click();
     const scene=page.locator('.lite-sentence-example');
     const output=scene.locator('[data-kind=formats]');
@@ -60,7 +60,7 @@ for (const width of [1440,390]) for (const en of [false,true]) {
     await expert.click();
     await page.locator('.input-controls-popover').getByRole('textbox').fill('App');
     await expect(page.locator('.input-controls-popover').getByRole('button',{name:en?'Senior software engineer':'高级开发工程师',exact:true})).toBeVisible();
-    await page.screenshot({path:`../../artifacts/design-system/xiaoyi-controls-lite-2026-11-16/capability-artwork-${width}-${en?'en':'zh'}.png`});
+    await page.screenshot({path:`../../artifacts/design-system/xiaoyi-controls-lite-2026-11-16/v190-archive-capability-${width}-${en?'en':'zh'}.png`});
     await page.keyboard.press('Escape');
     await expect(expert).toBeFocused();
   });

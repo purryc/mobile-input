@@ -1,3 +1,4 @@
+import {webSearchDev} from "./packages/input-controls/scripts/web-search-dev";
 import { workbuddyDemoMiddleware } from "./scripts/workbuddy-demo-service";
 import { defineConfig } from "vite";
 import { cp, mkdir } from "node:fs/promises";
@@ -9,6 +10,7 @@ const output = resolve("artifacts/workbuddy-demo/dist");
 let building = false;
 export default defineConfig({
   root: "apps/web",
+  resolve: {dedupe: ["react", "react-dom", "lucide-react"]},
   base: "./",
   server: { host: "127.0.0.1", port: 5198, strictPort: true },
   preview: { host: "127.0.0.1", port: 5198, strictPort: true },
@@ -34,6 +36,7 @@ export default defineConfig({
           }
           next();
         });
+        server.middlewares.use(webSearchDev);
         server.middlewares.use(workbuddyDemoMiddleware);
         server.middlewares.use((req, _res, next) => {
           if (req.url === "/" || req.url?.startsWith("/?"))

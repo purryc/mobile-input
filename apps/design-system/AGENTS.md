@@ -1,5 +1,9 @@
 # Mobile Input Design System
 
+- Share the package project suggestion slots for files and gallery. Display 手绘批注 / Freehand annotation for the sketch entry. Preserve its original ID, old intent records and the product.
+
+- Component List 1.9.0-preview.1 has 21 independent React controls including the host-backed Web Search immediate tool. The host supplies a scoped search phrase. Automatically insert a sourced snippet. Only the local dev host runs a browser, hidden by default. Retain the original 13 IDs and seven new parameter controls. Omit a standalone number entry and keep numeric input on the applicable controls. Put Palette first in Archive, followed by Time, Output Format, Experts, Connectors and Skills. Keep historical comparison coverage separate. Share the compact host and isolated preview with the package. No A2UI or production changes.
+
 - Follow root AGENTS.md. This standalone React/Vite site uses the existing components and a local A2UI fixture transport; it must not import the product runtime, native bridge, credentials or private content.
 - `src/` contains site views, catalog, bilingual copy, and deterministic fixtures. `content/` stores reviewed Notion release extracts/metadata (generated publication snapshots, not authoring sources). `scripts/` prepares public artifacts and validates provenance. `tests/` owns behavioral verification. `public/generated/` and `dist/` are regenerated and ignored. QA captures/logs belong to the root ignored artifacts/design-system/ directory.
 - Navigation: Guides / Components / Scenarios / A2UI / Resources. Defaults: Chinese, light documentation chrome, product theme only inside specimens. Authored fixture text and internal prompt source are never translated automatically.

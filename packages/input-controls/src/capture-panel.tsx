@@ -6,7 +6,6 @@ import {
   Trash2,
   X,
   Play,
-  Check,
   RotateCcw,
 } from "lucide-react";
 import type { CaptureMaterial as DemoCapture } from "./types";
@@ -17,6 +16,10 @@ import { useWidgetText, useWidgetEnvironment, useWidgetThemeStyle } from "./envi
  * Normalized rectangular crop coordinates in [0, 1] space.
  */
 export type Crop = { x: number; y: number; w: number; h: number };
+
+function isVideo(item: DemoCapture) {
+  return item.kind === 'recording' || item.cameraMode === 'video';
+}
 
 /**
  * Computes a normalized bounding box from two pointer coordinates in [0, 1] space.
@@ -47,8 +50,8 @@ function Preview({ item }: { item: DemoCapture }) {
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [item.blob]);
-  return item.kind === "recording" ? (
-    <video controls src={url} aria-label={item.name} />
+  return isVideo(item) ? (
+    <video controls playsInline src={url || undefined} aria-label={item.name} />
   ) : (
     <img src={url} alt={item.name} />
   );
@@ -69,7 +72,7 @@ function CaptureThumbnail({ item }: { item: DemoCapture }) {
   }, [item.blob]);
   return (
     <div className="ic-demo-material-thumb">
-      {item.kind === "recording" ? (
+      {isVideo(item) ? (
         <>
           <video
             style={{ display: poster ? "none" : undefined }}
@@ -202,11 +205,12 @@ export function CaptureTile({
 import { browserCaptureAdapter, stopMedia, waitForFrame, type CaptureAdapter } from './capture-adapter';
 export interface CapturePanelProps extends WidgetResetProps {
   ownerId?: string;
-  /** Passive catalogs can wait for the first mode click before requesting a camera. */
+  /** Passive catalogs wait for interaction with the viewfinder or mode strip. */
   deferCameraUntilSelection?: boolean;
   /** Mount on a user gesture for a resolved screen intent. Omit to show the chooser. */
   screenIntent?: 'screenshot' | 'recording';
-  initialCameraMode?: 'photo' | 'scan';
+  /** Defaults to document scan. Video starts in preview and requires a separate recording action. */
+  initialCameraMode?: DemoCapture['cameraMode'];
   onCancel?: () => void;
   mode: 'scanner' | 'capture';
   items: DemoCapture[];
@@ -222,12 +226,12 @@ export function CapturePanel(props: CapturePanelProps) {
   const screenIntent = props.mode === 'capture' ? props.screenIntent : undefined;
   return <CaptureSession key={[props.ownerId, props.mode, screenIntent].join(':')} {...props} screenIntent={screenIntent}/>;
 }
-function CaptureSession({onReset, canReset, mode, screenIntent, initialCameraMode = 'photo', deferCameraUntilSelection = false, onCancel, items, language, adapter = browserCaptureAdapter, onAdd, onRemove, onConfirm, onBusy}: CapturePanelProps) {
+function CaptureSession({onReset, canReset, mode, screenIntent, initialCameraMode = 'scan', deferCameraUntilSelection = false, onCancel, items, language, adapter = browserCaptureAdapter, onAdd, onRemove, onConfirm, onBusy}: CapturePanelProps) {
   const t = (zh: string, en: string) => language === 'en' ? en : zh;
   const [phase, setPhase] = useState<'idle'|'loading'|'preview'|'recording'>(screenIntent ? 'loading' : 'idle');
   const [kind, setKind] = useState<'screenshot'|'recording'>(screenIntent ?? 'screenshot');
   const pendingScan = items.filter(item => item.kind === 'scanner' && !item.confirmed).at(-1);
-  const [cameraMode, setCameraMode] = useState(pendingScan?.cameraMode ?? initialCameraMode);
+  const [selectedMode, setCameraMode] = useState(pendingScan?.cameraMode ?? initialCameraMode);
   const [sourceRatio, setSourceRatio] = useState(16 / 9);
   const dialog = useRef<HTMLDialogElement>(null);
   const entry = useRef<HTMLButtonElement>(null);
@@ -246,6 +250,7 @@ function CaptureSession({onReset, canReset, mode, screenIntent, initialCameraMod
   const [elapsed, setElapsed] = useState(0);
   const [screenReview, setReview] = useState<DemoCapture|null>(null);
   const frozen = mode === 'scanner' && phase === 'idle' ? pendingScan : undefined;
+  const cameraMode = frozen ? frozen.cameraMode ?? 'scan' : selectedMode;
   const review = frozen ?? screenReview;
   const [stillRatio, setStillRatio] = useState<number>();
   const scanner = mode === 'scanner';
@@ -258,9 +263,14 @@ function CaptureSession({onReset, canReset, mode, screenIntent, initialCameraMod
   const pointer = useRef<{x:number;y:number}|null>(null);
   const callbacks = useRef({onAdd,onRemove,onBusy,onConfirm}); callbacks.current = {onAdd,onRemove,onBusy,onConfirm};
   function release(update = true) {
-    epoch.current++; pointer.current = null; abort.current?.abort(); cancelAnimationFrame(raf.current); clearInterval(clock.current);
+    epoch.current++; pointer.current = null; abort.current?.abort(); abort.current = null;
+    cancelAnimationFrame(raf.current); clearInterval(clock.current);
     const current = recorder.current; recorder.current = null;
-    if (current && current.state !== 'inactive') {current.onstop = null; current.stop();}
+    if (current) {
+      current.onstop = current.ondataavailable = current.onerror = null;
+      if (current.state !== 'inactive') current.stop();
+    }
+    if (video.current) video.current.srcObject = null;
     stopMedia(output.current); output.current = null; stopMedia(stream.current); stream.current = null;
     if (update && live.current) {setPhase('idle'); callbacks.current.onBusy?.(false);}
   }
@@ -283,20 +293,34 @@ function CaptureSession({onReset, canReset, mode, screenIntent, initialCameraMod
     if (!reviewBlob) {setReviewUrl('');setStillRatio(undefined);return;}
     const url = URL.createObjectURL(reviewBlob);setReviewUrl(url);return () => URL.revokeObjectURL(url);
   }, [reviewBlob]);
+  const videoReview = frozen && isVideo(frozen);
   async function begin(next = kind, replacing?: string) {
     release();replacement.current=replacing||null;setReview(null);setKind(next);setError('');setCrop({x:0,y:0,w:1,h:1});setPhase('loading');onBusy?.(true);
     const current = epoch.current;const controller = new AbortController();abort.current = controller;
     try {
       const acquired = await (mode === 'scanner' ? adapter.openCamera() : adapter.openScreen());
       if (!live.current || current !== epoch.current) {stopMedia(acquired);return;}
+      if (scanner) acquired.getAudioTracks().forEach(track => track.stop());
       stream.current = acquired;
-      // Let React commit the video element; acquisition may resolve synchronously in a host adapter.
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      // A synchronous host adapter can resolve before React mounts the viewfinder.
+      // Wait for its ref without opening a second stream or touching a new owner.
+      const deadline = performance.now() + 3000;
+      while (!video.current && current === epoch.current && performance.now() < deadline) {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      }
       if (current !== epoch.current) {stopMedia(acquired);return;}
       if (!video.current) throw new Error('Preview unavailable');
       video.current.srcObject = acquired;await video.current.play();await waitForFrame(video.current, controller.signal);
       if (current !== epoch.current) return;
-      acquired.getVideoTracks().forEach(track => track.addEventListener('ended', () => {if(current===epoch.current) {const rec=recorder.current;if(rec?.state==='recording')rec.stop();else release();}}, {once:true}));
+      acquired.getVideoTracks().forEach(track => track.addEventListener('ended', () => {
+        if (current !== epoch.current) return;
+        const rec = recorder.current;
+        if (scanner) {
+          release();
+          setError(t('相机已断开，请重新连接后重试。', 'Camera disconnected. Reconnect and retry.'));
+        } else if (rec?.state === 'recording') rec.stop();
+        else release();
+      }, {once:true}));
       setPhase('preview');
     } catch (cause) {
       if (current !== epoch.current || !live.current) return;
@@ -340,20 +364,68 @@ function CaptureSession({onReset, canReset, mode, screenIntent, initialCameraMod
       if(oldId)callbacks.current.onRemove(oldId);replacement.current=null;
       setReview(null);fullFrame();release();
       if (confirmAfterCrop) callbacks.current.onConfirm();
-    }catch{if (scanner && replacement.current) release();setError(t('没有可用画面，请重试。','No usable frame. Please retry.'));}
+    }catch{if(current!==epoch.current || !live.current)return;if (scanner) release();setError(t('没有可用画面，请重试。','No usable frame. Please retry.'));}
   }
   function record() {
-    const current=epoch.current;
+    if (phase !== 'preview' || recorder.current || !stream.current) return;
+    const current = epoch.current;
+    const failed = () => {
+      if (current !== epoch.current) return;
+      release();
+      setError(scanner ? t('录像失败，请重试。','Video recording failed. Please retry.')
+        : t('录屏失败，请重试。','Recording failed. Please retry.'));
+    };
     try {
-      if(typeof MediaRecorder==='undefined')throw new Error('Recording unsupported');
-      const canvas=document.createElement('canvas');draw(canvas);const frames=canvas.captureStream(24);output.current=frames;
-      const chunks:Blob[]=[];const instance=new MediaRecorder(frames);recorder.current=instance;const started=performance.now();
-      instance.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-      instance.onerror=()=>{if(current===epoch.current){release();setError(t('录屏失败，请重试。','Recording failed. Please retry.'));}};
-      instance.onstop=()=>{if(!live.current||current!==epoch.current)return;const blob=new Blob(chunks,{type:instance.mimeType||'video/webm'});if(blob.size)callbacks.current.onAdd({id:crypto.randomUUID(),kind:'recording',name:'recording.webm',blob,size:blob.size,duration:(performance.now()-started)/1000,confirmed:false});release();};
-      const paint=()=>{if(current!==epoch.current)return;try{draw(canvas);}catch{release();return;}raf.current=requestAnimationFrame(paint);};
-      instance.start(250);setPhase('recording');setElapsed(0);paint();clock.current=setInterval(()=>{setElapsed(Math.floor((performance.now()-started)/1000));if(performance.now()-started>=60000&&instance.state==='recording')instance.stop();},250);
-    }catch{release();setError(t('当前浏览器无法录屏，请重试或使用支持录屏的浏览器。','Recording unavailable. Retry with a supported browser.'));}
+      // The camera has no crop. Keep native resolution and explicitly exclude audio.
+      let frames: MediaStream;
+      if (scanner) {
+        frames = new MediaStream(stream.current.getVideoTracks());
+      } else {
+        const canvas = document.createElement('canvas');
+        draw(canvas);
+        frames = output.current = canvas.captureStream(24);
+        const paint = () => {
+          if (current !== epoch.current) return;
+          try { draw(canvas); } catch { failed(); return; }
+          raf.current = requestAnimationFrame(paint);
+        };
+        raf.current = requestAnimationFrame(paint);
+      }
+      const chunks: Blob[] = [];
+      const instance = new MediaRecorder(frames);
+      recorder.current = instance;
+      const started = performance.now();
+      instance.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      instance.onerror = failed;
+      instance.onstop = () => {
+        if (!live.current || current !== epoch.current) return;
+        if (!chunks.length) { failed(); return; }
+        const mime = instance.mimeType || chunks[0].type || 'video/webm';
+        const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
+        const blob = new Blob(chunks, {type: mime});
+        callbacks.current.onAdd({
+          id: crypto.randomUUID(),
+          ...(scanner ? {kind:'scanner', cameraMode:'video'} as const : {kind:'recording'} as const),
+          name: (scanner ? 'camera.' : 'recording.') + ext,
+          blob, size: blob.size, duration: (performance.now() - started) / 1000, confirmed: false,
+        });
+        if (replacement.current) callbacks.current.onRemove(replacement.current);
+        replacement.current = null;
+        release();
+      };
+      instance.start(250);
+      setPhase('recording');
+      setElapsed(0);
+      clock.current = setInterval(() => {
+        const seconds = Math.floor((performance.now() - started) / 1000);
+        setElapsed(seconds);
+        if (seconds >= 60 && instance.state === 'recording') instance.stop();
+      }, 250);
+    } catch {
+      release();
+      setError(scanner ? t('当前浏览器无法录像，请切换浏览器或选择拍照。','Video recording unavailable. Try another browser or use Photo.')
+        : t('当前浏览器无法录屏，请重试或使用支持录屏的浏览器。','Recording unavailable. Retry with a supported browser.'));
+    }
   }
   const visible = items.filter(item => screenIntent ? item.kind === screenIntent
     : mode === 'scanner' ? item.kind === 'scanner' : item.kind !== 'scanner');
@@ -364,13 +436,28 @@ function CaptureSession({onReset, canReset, mode, screenIntent, initialCameraMod
     if (!review && onCancel) onCancel();
     else requestAnimationFrame(() => entry.current?.focus({preventScroll: true}));
   };
-  function changeCameraMode(next: 'scan' | 'photo') {
+  function changeCameraMode(next: NonNullable<DemoCapture['cameraMode']>) {
+    if (next === cameraMode && (phase !== 'idle' || frozen)) return;
+    replacement.current = null;
     setCameraMode(next);
-    if (phase === 'idle' && (!frozen || next !== frozen.cameraMode)) void begin();
+    // A mode click can arrive before the first camera request commits its loading state.
+    // Share that in-flight request; only an active recording must be discarded.
+    if (phase === 'recording' || !abort.current) void begin();
     fullFrame();
     pointer.current = null;
   }
-  const canCrop = !scanner || (frozen?.cameraMode ?? cameraMode) === 'scan';
+  const canCrop = !scanner || cameraMode === 'scan';
+  const videoMode = scanner && cameraMode === 'video';
+  const recording = phase === 'recording';
+  function restoreModeFocus() {
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) entry.current?.focus({preventScroll: true});
+    });
+  }
+  function stopRecording() {
+    if (recorder.current?.state === 'recording') recorder.current.stop();
+  }
+  const hasCrop = crop.w < 1 || crop.h < 1;
   const cameraWaiting = mode === 'scanner' && phase === 'loading';
   const viewportContent = <div className={scanner ? "ic-scanner-image-area" : "ic-demo-capture-viewport"}
     style={screenActive || scanner ? {'--ic-source-aspect': (frozen && stillRatio) || sourceRatio} as CSSProperties : undefined}
@@ -386,7 +473,12 @@ function CaptureSession({onReset, canReset, mode, screenIntent, initialCameraMod
       if (box.w > .02 && box.h > .02) setCrop(box);
     }}
     onPointerUp={() => {pointer.current = null;}} onPointerCancel={() => {pointer.current = null;}}>
-    {review && <img draggable={false} ref={image} src={reviewUrl || undefined} onLoad={event => {
+    {videoReview && <video controls playsInline aria-label={frozen.name} src={reviewUrl || undefined}
+      onLoadedMetadata={event => {
+        const {videoWidth, videoHeight} = event.currentTarget;
+        if (videoWidth && videoHeight) setStillRatio(videoWidth / videoHeight);
+      }}/>}
+    {review && !videoReview && <img draggable={false} ref={image} src={reviewUrl || undefined} onLoad={event => {
       const img = event.currentTarget;
       if (img.naturalWidth) setStillRatio(img.naturalWidth / img.naturalHeight);
     }} alt={scanner ? review.name : t('裁剪预览','Crop preview')}/>}
@@ -395,16 +487,87 @@ function CaptureSession({onReset, canReset, mode, screenIntent, initialCameraMod
       if (videoWidth && videoHeight) setSourceRatio(videoWidth / videoHeight);
     }} style={{display: review ? 'none' : 'block'}}/>
     {cameraWaiting && <span className="ic-camera-status" role="status">{t('正在等待画面…','Waiting for video…')}</span>}
-    {canCrop && !cameraWaiting && <div className="ic-demo-crop-box" style={{left:crop.x*100+'%',top:crop.y*100+'%',width:crop.w*100+'%',height:crop.h*100+'%'}}/>}
+    {canCrop && (!scanner || hasCrop) && !cameraWaiting && <div className="ic-demo-crop-box" style={{left:crop.x*100+'%',top:crop.y*100+'%',width:crop.w*100+'%',height:crop.h*100+'%'}}/>}
   </div>;
   const viewport = scanner ? <div className="ic-demo-capture-viewport ic-scanner-frame"
-    style={{aspectRatio: sourceRatio}}>{viewportContent}</div> : viewportContent;
-  const cameraSelected = phase !== 'idle' || Boolean(error) || Boolean(frozen);
-  const hasCrop = crop.w < 1 || crop.h < 1;
-  const cameraModes = <div className="ic-demo-capture-modes" role="group" aria-label={t('相机模式','Camera mode')}>
-    <button type="button" ref={cameraMode === 'photo' ? entry : undefined} aria-pressed={cameraSelected && cameraMode === 'photo'} onClick={() => changeCameraMode('photo')}>{t('拍照','Photo')}</button>
-    <button type="button" ref={cameraMode === 'scan' ? entry : undefined} aria-pressed={cameraSelected && cameraMode === 'scan'} onClick={() => changeCameraMode('scan')}>{t('文档扫描','Document scan')}</button>
+    style={{aspectRatio: sourceRatio}}>
+    {viewportContent}
+    {recording && <span className="ic-camera-clock" role="timer" aria-label={t('录像时长','Video duration')}>
+      {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')} / 1:00
+    </span>}
+    {frozen && <button type="button" className="ic-camera-discard" aria-label={t('移除 ', 'Remove ') + frozen.name}
+      onClick={() => { fullFrame(); setError(''); onRemove(frozen.id); restoreModeFocus(); }}>
+      <X size={15} aria-hidden/>
+    </button>}
+  </div> : viewportContent;
+  const cameraIdle = phase === 'idle' && !frozen;
+  const cameraModes = ['photo', 'video', 'scan'] as const;
+  const modeNames = {photo: t('拍照','Photo'), video: t('录像','Video'), scan: t('文档扫描','Document scan')};
+  const swipe = useRef<{x: number; y: number} | null>(null);
+  const shutterLabel = !videoMode ? t('拍摄', 'Capture')
+    : recording ? t('停止录像', 'Stop recording') : t('开始录像', 'Start recording');
+  const cameraView = scanner && <div className="ic-camera-view">
+    {cameraIdle ? <div className="ic-camera-standby" style={{aspectRatio: sourceRatio}}>
+      {error ? <>
+        <p role="alert">{error}</p>
+        <button type="button" onClick={() => void begin()}>{t('重试','Retry')}</button>
+      </> : <button type="button" className="ic-camera-start" aria-label={t('启动取景','Start viewfinder')} onClick={() => void begin()}>
+        <Camera size={26} strokeWidth={1.65} aria-hidden/>
+      </button>}
+    </div> : viewport}
+    <div className="ic-demo-capture-modes" role="group" aria-label={t('相机模式','Camera mode')}
+      onKeyDown={event => {
+        const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+        if (!step || recording) return;
+        event.preventDefault();
+        const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
+        const index = buttons.indexOf(event.target as HTMLButtonElement);
+        const next = (index + step + buttons.length) % buttons.length;
+        buttons[next].focus({preventScroll: true});
+        changeCameraMode(cameraModes[next]);
+      }}
+      onTouchStart={event => {
+        const touch = event.touches[0];
+        swipe.current = event.touches.length === 1 ? {x: touch.clientX, y: touch.clientY} : null;
+      }}
+      onTouchCancel={() => { swipe.current = null; }}
+      onTouchEnd={event => {
+        const start = swipe.current;
+        swipe.current = null;
+        if (!start || recording) return;
+        const touch = event.changedTouches[0];
+        const dx = touch.clientX - start.x;
+        if (Math.abs(dx) < 32 || Math.abs(dx) <= Math.abs(touch.clientY - start.y)) return;
+        const next = cameraModes[cameraModes.indexOf(cameraMode) + (dx < 0 ? 1 : -1)];
+        if (next) changeCameraMode(next);
+      }}>
+      {cameraModes.map(value => <button key={value} type="button" ref={cameraMode === value ? entry : undefined}
+        aria-pressed={cameraMode === value} onClick={() => changeCameraMode(value)}>{modeNames[value]}</button>)}
+    </div>
+    <div className="ic-demo-capture-actions ic-camera-actions">
+      {frozen ? <button className="ic-camera-retake" type="button" onClick={() => {
+        setCameraMode(cameraMode);
+        void begin('screenshot', frozen.id);
+      }}>
+        <RotateCcw size={18} aria-hidden/>
+        {videoMode ? t('重新录像','Retake') : t('重新拍摄','Retake')}
+      </button> : <button className="ic-camera-shutter" type="button" aria-label={shutterLabel}
+        disabled={phase !== 'preview' && !recording}
+        onClick={() => {
+          if (recording) stopRecording();
+          else if (videoMode) record();
+          else void capture();
+        }}/>}
+      {recording && <button className="ic-camera-cancel" type="button" onClick={() => {
+        release();
+        restoreModeFocus();
+      }}>{t('取消','Cancel')}</button>}
+      {canCrop && hasCrop && <button className="ic-camera-full" type="button" onClick={fullFrame}>
+        {t('完整画面','Full frame')}
+      </button>}
+    </div>
   </div>;
+  const otherPending = scanner ? visible.filter(item => !item.confirmed && item !== frozen && item.id !== replacement.current) : [];
   return <div className="ic-demo-capture-panel" data-mode={mode} data-camera-mode={mode === 'scanner' ? cameraMode : undefined} data-phase={frozen ? 'frozen' : phase}>
     {mode === 'capture' && !screenIntent && !review && !screenActive && <div className="ic-demo-capture-modes">
       <button ref={kind === 'screenshot' ? entry : undefined} type="button" onClick={() => void begin('screenshot')}>{t('截图','Screenshot')}</button>
@@ -428,30 +591,31 @@ function CaptureSession({onReset, canReset, mode, screenIntent, initialCameraMod
           <button type="button" className="ic-screen-primary" disabled={phase !== 'preview'} onClick={() => kind === 'recording' ? record() : void capture()}>
             {kind === 'recording' ? t('开始录屏','Start recording') : t('开始截屏','Take screenshot')}
           </button>
-        </> : <button type="button" className="ic-screen-primary" onClick={() => recorder.current?.stop()}><Square size={16}/>{t('停止','Stop')} · {elapsed}s / 60s</button>}
+        </> : <button type="button" className="ic-screen-primary" onClick={stopRecording}><Square size={16}/>{t('停止','Stop')} · {elapsed}s / 60s</button>}
         <button type="button" onClick={cancel}>{t('取消','Cancel')}</button>
       </div>
       <div className="ic-screen-source">{viewport}</div>
       {phase === 'loading' && <p role="status">{t('正在等待共享画面…','Waiting for the shared screen…')}</p>}
       {error && <p role="alert">{error}</p>}
     </dialog>}
-    {scanner && cameraModes}
-    {!screenActive && (phase !== 'idle' || review) && viewport}
-    {!screenActive && (phase !== 'idle' || review) && <div className="ic-demo-capture-actions">
-      <button className={scanner || !review ? "ic-widget-confirm ic-camera-shutter" : "ic-widget-confirm"} type="button" disabled={phase === 'loading'} onClick={() => frozen ? void begin('screenshot', frozen.id) : void capture()}>
-        {frozen ? <RotateCcw size={18}/> : !review && <Camera size={18}/>}
-        {frozen ? t('重新拍摄','Retake') : review ? t('保存裁剪','Save crop') : t('拍摄','Capture')}
-      </button>
-      {canCrop && (crop.w < 1 || crop.h < 1) && <button type="button" onClick={fullFrame}>{t('完整画面','Full frame')}</button>}
-      {!scanner && review && <button type="button" onClick={cancel}>{t('取消','Cancel')}</button>}
+    {scanner ? cameraView : !screenActive && screenReview && <>
+      {viewport}
+      <div className="ic-demo-capture-actions">
+        <button className="ic-widget-confirm" type="button" onClick={() => void capture()}>{t('保存裁剪','Save crop')}</button>
+        {hasCrop && <button type="button" onClick={fullFrame}>{t('完整画面','Full frame')}</button>}
+        <button type="button" onClick={cancel}>{t('取消','Cancel')}</button>
+      </div>
+    </>}
+    {otherPending.length > 0 && <div className="ic-camera-pending ic-demo-materials">
+      {otherPending.map(item => <CaptureTile compact key={item.id} item={item} onRemove={() => onRemove(item.id)}/>)}
     </div>}
-    {!screenActive && error && <><p role="alert">{error}</p>{scanner && !frozen && phase === 'idle' && <button type="button" onClick={() => void begin()}>{t('重试','Retry')}</button>}</>}
+    {!screenActive && error && !(scanner && cameraIdle) && <p role="alert">{error}</p>}
     {!scanner && !!visible.length&&<div className="ic-demo-capture-items">{visible.map(item=><section key={item.id}><CaptureTile item={item} onRemove={()=>onRemove(item.id)}/>{!item.confirmed&&item.kind!=='recording'&&<div><button type="button" disabled={mode==='capture' && phase!=='idle'} onClick={()=>{release();setReview(item);setCrop({x:0,y:0,w:1,h:1});}}>{t('裁剪','Crop')}</button><button type="button" disabled={mode==='capture' && phase!=='idle'} onClick={()=>{void begin('screenshot',item.id);}}>{t('重拍','Retake')}</button></div>}<small>{item.confirmed?t('已确认','Confirmed'):t('待确认','Awaiting confirmation')}</small></section>)}</div>}
     {!screenActive && <WidgetFooter confirmRef={screenIntent && visible.some(item=>!item.confirmed) ? entry : undefined}
       onReset={() => {release();setReview(null);setError('');fullFrame();setCameraMode(initialCameraMode);
         if(onReset)onReset();else visible.filter(item=>!item.confirmed).forEach(item=>onRemove(item.id));}}
-      canReset={Boolean(canReset || review || cameraMode!==initialCameraMode || visible.some(item=>!item.confirmed) || error || phase==='preview')}
-      disabled={!visible.some(item=>!item.confirmed) || Boolean(screenReview) || phase==='loading' || (scanner && phase==='preview')}
+      canReset={Boolean(canReset || review || cameraMode!==initialCameraMode || visible.some(item=>!item.confirmed) || error || phase==='preview' || recording)}
+      disabled={!visible.some(item=>!item.confirmed) || Boolean(screenReview) || phase==='loading' || recording || (scanner && phase==='preview')}
       onConfirm={() => {if (frozen && hasCrop) void capture(true); else {release();onConfirm();}}} confirmLabel={t('确认材料','Confirm materials')}/>}
   </div>;
 }

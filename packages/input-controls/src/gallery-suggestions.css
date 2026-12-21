@@ -1,0 +1,158 @@
+.input-controls-theme .ic-reference-suggestions {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+}
+.input-controls-theme .ic-reference-heading,
+.input-controls-theme .ic-reference-heading strong,
+.input-controls-theme .ic-reference-heading button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 500 12px/18px system-ui, sans-serif;
+  color: #50627e;
+}
+.input-controls-theme .ic-reference-heading strong {
+  flex: none;
+  font-weight: 600;
+}
+.ic-reference-heading strong svg { color: #517bd2; }
+.input-controls-theme .ic-reference-heading small {
+  font: 500 10px/16px system-ui, sans-serif;
+  color: #657590;
+  border-radius: 5px;
+  padding: 0 4px;
+  background: #e9eff78c;
+}
+.input-controls-theme .ic-reference-heading button {
+  background: transparent;
+  cursor: pointer;
+  border: 0;
+  border-radius: 8px;
+  padding: 3px 5px;
+  min-height: 26px;
+  color: #365d99;
+}
+.input-controls-theme .ic-reference-folder { margin-left: auto; min-width: 0; }
+.ic-reference-folder svg { flex: none; }
+.ic-reference-heading .ic-reference-folder span,
+.ic-reference-heading > span.ic-reference-folder,
+.ic-reference-suggestions button > span, .ic-reference-suggestions button small {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ic-reference-empty { font: 400 12px/20px system-ui, sans-serif; color: #657590; }
+.input-controls-theme .ic-reference-heading .ic-reference-clear {margin-left: -5px; flex: none;}
+.input-controls-theme .ic-gallery-suggestions,
+.input-controls-theme .ic-document-suggestions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.input-controls-theme .ic-gallery-suggestions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.input-controls-theme :is(.ic-gallery-suggestions, .ic-document-suggestions) button {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  padding: 3px;
+  border: 1px solid #dce6f4;
+  border-radius: 12px;
+  color: #283954;
+  background: #ffffffba;
+  font: 500 12px/20px system-ui, sans-serif;
+  cursor: pointer;
+}
+.input-controls-theme .ic-document-suggestions button {
+  grid-template-columns: 34px minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  min-height: 60px;
+  padding: 9px 10px;
+  border-color: #dbe6f3b0;
+  background: linear-gradient(120deg, #fff9, #f4f8fdd9);
+  border-radius: 14px;
+}
+.input-controls-theme .ic-document-suggestions .ic-document-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.ic-document-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 600 14px/20px system-ui, sans-serif;
+  color: #1c2b43;
+}
+.ic-document-copy .ic-document-summary {
+  font: 400 12px/17px system-ui, sans-serif;
+  color: #435673;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* Keep size and date visible even when duplicate names need long folder paths. */
+.ic-document-copy small.ic-document-meta {
+  display: flex;
+  gap: 3px;
+  white-space: pre;
+}
+.ic-document-meta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ic-document-suggestions button i {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  border-radius: 50%;
+  background: #e5effc;
+  color: #2264ae;
+}
+.ic-document-suggestions button:enabled:is(:hover,:focus-visible) i {
+  background: #d3e7ff;
+  color: #164e95;
+}
+.input-controls-theme .ic-document-preview > svg.ic-document-icon { opacity: 1; }
+.ic-document-preview small, .ic-reference-suggestions button small {display: block; color: #64758f; font-size: 11px; line-height: 15px;}
+.input-controls-theme .ic-gallery-suggestions button .ic-thumbnail-error {
+  display: grid; place-items: center; color: #5d718e; aspect-ratio: 5/3;
+}
+.input-controls-theme .ic-gallery-suggestions img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.input-controls-theme .ic-gallery-suggestions span {
+  margin-top: 2px;
+  text-align: center;
+}
+.input-controls-theme .ic-gallery-suggestions i {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: 5px;
+  top: 5px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #2374de;
+  color: white;
+  box-shadow: 0 0 0 1px white;
+}
+.input-controls-theme .ic-gallery-suggestions button[aria-pressed=true] { border-color: #328af3; background: #edf7ff; }
+.input-controls-theme .ic-reference-suggestions button:disabled { cursor: default; }
+@media (hover: hover) {
+  .input-controls-theme :is(.ic-gallery-suggestions, .ic-document-suggestions) button:enabled:hover { border-color: #83bdfc; }
+}

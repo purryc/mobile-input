@@ -25,7 +25,7 @@ test('matches the Lumina preparing, recommendation and reduced-motion timelines'
 });
 
 test('agent capabilities appear below prose and resolve and dismiss independently', async ({page}) => {
-  await page.goto('/compact.html');
+  await page.goto('/compact.html#/archive');
   const sentence = page.locator('.lite-sentence-example');
   const capabilities = sentence.getByRole('group', {name:'Agent 能力推荐'});
   const prose = sentence.locator('p');
@@ -57,11 +57,21 @@ test('agent capabilities appear below prose and resolve and dismiss independentl
 
 for (const width of [1440, 390]) test('each anchored panel fits at ' + width + ' px', async ({page}) => {
   await page.setViewportSize({width, height: 860});
-  await page.goto('/compact.html');
+  await page.goto('/compact.html#/archive');
+  await page.route('**/__web-search/search',route=>route.abort());
   for (const kind of controlKinds) {
     const card = page.locator('[data-widget=' + kind + ']');
     const entry = card.locator('[data-example=needs-input] .ic-sentence-token');
     await entry.click();
+    if(kind==='web-search'){
+      const job=page.locator('.input-controls-popover .ic-web-surface');
+      await expect(job).toBeVisible();
+      await expect(job.locator('.ic-web-viewport')).toBeVisible();
+      expect(await job.evaluate(el=>el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
+      await page.keyboard.press('Escape');
+      await expect(entry).toBeFocused();
+      continue;
+    }
     const shell = page.locator('.input-controls-popover .ic-live-wb-aux');
     await expect(shell).toHaveCSS('border-radius', '20px');
     const inline = card.locator('.lite-inline-panel .ic-live-wb-aux');
@@ -184,7 +194,7 @@ test('the library matches all six reference states across both sizes and backdro
 
 for (const width of [1440,390]) test('card and prose chips have identical intrinsic metrics at '+width, async ({page}) => {
   await page.setViewportSize({width,height:960});
-  await page.goto('/compact.html');
+  await page.goto('/compact.html#/archive');
   const scene=page.locator('.lite-sentence-example p');
   await expect(scene).toHaveCSS('line-height','32px');
   await expect(scene).toHaveAttribute('aria-busy','false');
@@ -221,7 +231,7 @@ for (const width of [1440,390]) test('card and prose chips have identical intrin
     }
     return {count:cards.length,differences};
   });
-  expect(result).toEqual({count:13,differences:[]});
+  expect(result).toEqual({count:controlKinds.length,differences:[]});
   const bounds=await scene.locator('.ic-chip-surface').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
   for(const [i,a] of bounds.entries()){
     expect(a.height).toBe(32);
@@ -248,7 +258,7 @@ test('material names count grapheme clusters and stay abbreviated while open',as
 });
 
 test('generation reserves each resolved width and fades in place',async({page})=>{
-  await page.goto('/compact.html');
+  await page.goto('/compact.html#/archive');
   const scene=page.locator('.lite-sentence-example');
   await scene.getByRole('button',{name:'重播生成'}).click();
   const loading=scene.locator('[data-optical=preparing]').first();
@@ -311,7 +321,7 @@ test('sketch tools precede the canvas visually and in keyboard order',async({pag
 });
 
 test('recommendation hover lights the stationary edge and keeps dismissal independent', async ({page}) => {
-  await page.goto('/compact.html');
+  await page.goto('/compact.html#/archive');
   const chip = page.locator('.lite-sentence-example [data-optical="ambiguous-recommendation"]').first();
   await chip.waitFor();
   await chip.scrollIntoViewIfNeeded();
@@ -367,7 +377,7 @@ test('fast recommendations keep the shell clock and never flash a late skeleton'
 });
 
 test('drag surfaces and editable fields stay quiet on hover, with a distinct keyboard focus', async ({page}, info) => {
-  await page.goto('/compact.html#/color');
+  await page.goto('/compact.html#/archive');
   const card = page.locator('[data-widget=color]');
   for (const mode of ['inline', 'popover']) {
     if (mode === 'popover') await card.locator('[data-example=default-selected] .ic-sentence-token').click();

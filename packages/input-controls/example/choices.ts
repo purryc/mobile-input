@@ -1,3 +1,5 @@
+import {parameterPresets} from '../src/parameter-presets';
+import {parameterKinds} from '../src/types';
 import {connectorsDefinition, expertsDefinition, formatsDefinition, skillsDefinition} from "../src/choice-presets";
 import {windowsFontDefinition} from "../src/windows-fonts";
 import type {ChoiceDefinition, WidgetKind, ControlOption} from "../src/types";
@@ -15,6 +17,7 @@ const option = (
   ...(detailEn ? { detailEn } : {}),
 });
 export const controlDefinitions: ChoiceDefinition[] = [
+  { kind: "web-search", zh:"网页搜索", en:"Web Search", options: [] },
   { kind: "duration", zh: "时间", en: "Duration", options: [] },
   { kind: "color", zh: "颜色", en: "Color", options: [] },
   windowsFontDefinition,
@@ -64,13 +67,14 @@ export const controlDefinitions: ChoiceDefinition[] = [
     options: [],
   },
   { kind: "photo", zh: "图片", en: "Image", options: [] },
-  { kind: "scanner", zh: "拍照／文档扫描", en: "Photo / Document Scan", options: [] },
-  { kind: "sketch", zh: "手绘画板", en: "Sketch", options: [] },
+  { kind: "scanner", zh: "摄像头", en: "Camera", options: [] },
+  { kind: "sketch", zh: "手绘批注", en: "Freehand annotation", options: [] },
   expertsDefinition,
   skillsDefinition,
   connectorsDefinition,
   formatsDefinition,
   { kind: "capture", zh: "截图／录屏", en: "Screen capture", options: [] },
+  ...parameterKinds.map(kind => ({kind, zh: parameterPresets[kind].zh, en: parameterPresets[kind].en, options: []})),
 ];
 export const definitions = controlDefinitions;
 export const definition = (kind:WidgetKind) => definitions.find(d=>d.kind===kind)! as ChoiceDefinition;

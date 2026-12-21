@@ -81,7 +81,7 @@ export function packLibrary({
     const manifest = {
       name: source.name,
       version: source.version,
-      description: '13 Xiaoyi Work React input controls, chips and desktop styles',
+      description: 'Xiaoyi Work React input controls, chips and desktop styles',
       private: true,
       type: 'module',
       main: './dist/index.js',

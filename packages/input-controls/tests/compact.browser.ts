@@ -13,12 +13,13 @@ const chip = (page: Page, kind: WidgetKind, state?: string) =>
 const panel = (page: Page) => page.locator('.input-controls-popover');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
 
-test('all 13 live cards share one page and expose each typed component source', async ({page, context}) => {
+test('all 21 live cards share one page and expose each typed component source', async ({page, context}) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/__web-search/search',route=>route.abort());
   await page.goto(route + 'duration');
-  await expect(page.locator('.lite-card')).toHaveCount(13);
+  await expect(page.locator('.lite-card')).toHaveCount(controlKinds.length);
   await expect(card(page, 'duration')).toBeInViewport();
   await expect(page.getByRole('heading', {level: 1})).toHaveText('小艺 Work 输入控件');
   await expect(page.locator('.lite-sidebar, .lite-examples, .controls-preview-values')).toHaveCount(0);
@@ -48,8 +49,13 @@ test('all 13 live cards share one page and expose each typed component source', 
     await expect(widgetCard.locator('.lite-composer-preview .lite-preview-prose')).toHaveAttribute('aria-hidden', 'true');
     await expect(chip(page, kind, 'ambiguous-recommendation').locator('.ic-demo-chip-smart')).toBeVisible();
     await chip(page, kind).click();
-    await expect(panel(page)).toHaveCount(1);
-    await expect(panel(page)).toHaveCSS('box-shadow', 'none');
+    if (kind==='web-search') {
+      await expect(panel(page).locator('.ic-web-job')).toBeVisible();
+      await expect(panel(page).locator('.ic-web-viewport')).toBeVisible();
+    } else {
+      await expect(panel(page)).toHaveCount(1);
+      await expect(panel(page)).toHaveCSS('box-shadow', 'none');
+    }
     await expect(chip(page, kind)).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Escape');
     await expect(chip(page, kind)).toBeFocused();
@@ -86,7 +92,7 @@ test('all 13 live cards share one page and expose each typed component source', 
   await expect(chip(page, 'photo', 'object-bound')).toHaveAccessibleName('Media Gallery 产品图片.svg');
   await expect(chip(page, 'photo', 'object-bound')).toHaveAccessibleDescription('Selected');
   await expect(chip(page, 'photo', 'ambiguous-recommendation')).toHaveAccessibleDescription('Recommendation');
-  await expect(page.locator('.lite-card')).toHaveCount(13);
+  await expect(page.locator('.lite-card')).toHaveCount(controlKinds.length);
   expect(errors).toEqual([]);
 });
 
@@ -253,9 +259,10 @@ test('gallery, scan, sketch and screen materials bind only on confirmation', asy
     await panel(page).getByRole('button', {name: /^移除/}).click();
     await expect(chip(page, kind)).toHaveAttribute('data-semantic-state', 'needs-input');
     if (kind === 'sketch') {
-      await expect(canvas.locator('polyline')).toHaveCount(1);
+      await expect(canvas).toHaveAttribute('data-stroke-count', '1');
       await panel(page).getByRole('button', {name: '清空笔迹'}).click();
-      await expect(canvas.locator('polyline')).toHaveCount(0);
+      await expect(canvas).toHaveAttribute('data-stroke-count', '0');
+      await page.keyboard.press('Escape');
     }
   }
 });
@@ -264,7 +271,9 @@ test('responsive cards keep the native time panel geometry and original playgrou
   for (const width of [1440, 1280, 1024, 800, 390]) {
     await page.setViewportSize({width, height: 960});
     await page.goto('/compact.html?qaWidth=' + width + '#/duration');
-    await chip(page, 'duration', 'default-selected').click();
+    const trigger = chip(page, 'duration', 'default-selected');
+    await trigger.evaluate(node => node.scrollIntoView({block: 'center'}));
+    await trigger.click();
     const anchor = (await example(page, 'duration', 'default-selected').locator('.controls-chip-anchor').boundingBox())!;
     const box = (await panel(page).boundingBox())!;
     const left = Math.max(8, Math.min(anchor.x, width - box.width - 8));
@@ -278,7 +287,7 @@ test('responsive cards keep the native time panel geometry and original playgrou
 
     await page.getByRole('button', {name: 'EN', exact: true}).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    if (width === 390) expect(await page.locator('.lite-grid').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(1);
+    if (width === 390) expect(await page.locator('.lite-grid').first().evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(1);
     if (width === 1280) await page.screenshot({path: info.outputPath('component-gallery.png'), fullPage: true});
   }
   await page.goto('/#/duration');
@@ -359,7 +368,9 @@ for (const width of [1440, 390]) {
         expect(Math.abs(message.x + message.width / 2 - center)).toBeLessThan(1);
         expect(Math.abs(message.y + message.height / 2 - bounds.y - bounds.height / 2)).toBeLessThan(2);
         expect(Math.abs(button.x + button.width / 2 - center)).toBeLessThan(1);
-        expect(button.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+        const modes = (await host.getByRole('group', {name: '相机模式'}).boundingBox())!;
+        expect(modes.y).toBeGreaterThanOrEqual(bounds.y + bounds.height - 1);
+        expect(button.y).toBeGreaterThanOrEqual(modes.y + modes.height - 1);
         expect(await frame.evaluate(node => getComputedStyle(node, '::before').content)).toBe('none');
       }
       await host.locator('.ic-demo-capture-panel').screenshot({path: info.outputPath(surface + '-camera-waiting.png')});
@@ -367,7 +378,7 @@ for (const width of [1440, 390]) {
   });
 }
 
-test('passive catalog waits for a mode; scan intent opens directly and permits retry', async ({page}) => {
+test('passive catalog preselects scan without acquisition; opening a camera permits retry', async ({page}) => {
   await page.addInitScript(() => {
     (window as any).__cameraRequests = 0;
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value: async () => {
@@ -378,7 +389,7 @@ test('passive catalog waits for a mode; scan intent opens directly and permits r
   const count = () => page.evaluate(() => (window as any).__cameraRequests);
   await page.goto(route + 'scanner');
   const standalone = page.locator('[data-widget=scanner] .lite-inline-panel');
-  await expect(standalone.getByRole('button', {name:'文档扫描', exact:true})).toHaveAttribute('aria-pressed','false');
+  await expect(standalone.getByRole('button', {name:'文档扫描', exact:true})).toHaveAttribute('aria-pressed','true');
   expect(await count()).toBe(0);
   await standalone.getByRole('button', {name:'文档扫描', exact:true}).click();
   await expect(standalone.getByRole('alert')).toBeVisible();
@@ -551,7 +562,7 @@ test('Windows font picker shows ten real specimens and retains the selected fami
 });
 
 test('mixed sentence generates recommendations without replacing resolved values or files', async ({page}) => {
-  await page.goto('/compact.html');
+  await page.goto('/compact.html#/archive');
   const scene = page.locator('.lite-sentence-example');
   await expect(scene.locator('[data-optical=preparing]')).toHaveCount(3);
   const file = scene.locator('[data-kind=document]');
@@ -572,6 +583,10 @@ test('mixed sentence generates recommendations without replacing resolved values
 test('each standalone footer is labelled and format reset restores the opening selection', async ({page}) => {
   await page.goto('/compact.html#/formats');
   for (const kind of controlKinds) {
+    if (kind === 'web-search') {
+      await expect(card(page,kind).getByRole('textbox',{name:'任务输入'})).toBeEnabled();
+      continue;
+    }
     const footer=card(page, kind).locator('.lite-inline-panel .ic-widget-footer');
     await expect(footer.getByRole('button').first()).toHaveText('重置');
     await expect(footer.getByRole('button').last()).toHaveText('确认');
@@ -589,7 +604,7 @@ for (const width of [1440, 390]) {
   for (const en of [false, true]) {
     test('web and app choices stay independent at ' + width + (en ? ' in English' : ' in Chinese'), async ({page}) => {
       await page.setViewportSize({width, height: 900});
-      await page.goto('/compact.html');
+      await page.goto('/compact.html#/archive');
       if (en) await page.getByRole('button', {name: 'EN', exact: true}).click();
       const web = en ? 'Web page' : '网页';
       const app = en ? 'Native app' : '原生应用';

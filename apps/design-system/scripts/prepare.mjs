@@ -13,7 +13,7 @@ const rows=read('docs/input-design-contract/component-functions.json').rows;
 const publicDir=path.join(site,'public/generated');mkdirSync(publicDir,{recursive:true});rmSync(path.join(publicDir,'previews'),{recursive:true,force:true});
 const category=c=>/媒体|播放|绘画|旋钮|推杆|键盘|触控|设备|画笔|控制/.test(c.名称)?'device':/状态|反馈|任务提醒|动效/.test(c.名称)?'feedback':/材料|附件|采集|相机|草图/.test(c.名称)?'materials':/颜色|参数|滑杆|步进|日期|选项/.test(c.名称)?'parameters':/文本|编辑|输入|语音|选区/.test(c.名称)?'text':'actions';
 const components=definitions.components.map(c=>{const b=bindings[c.id];return {id:c.id,extraction:coverage.records[c.id],zh:b?.zh||c.名称.split(' · ')[0],en:b?.en||(c.名称.split(' · ')[1]||c.id).replace(/-/g,' '),category:b?.category||category(c),level:c.层级,export:b?.export||null,aliases:b?.aliases||[],source:b?.source||c.代码证据.split('；')[0].split(':')[0],design:b?.design||c.设计证据,states:c.状态,params:c.参数,events:c.事件,implementation:b?'shared-display':c.实现状态,adoption:b?'product-wrapper-source':(/apps\/web/.test(c.代码证据)?'source-referenced':'not-verified'),lifecycle:/被.*替代/.test(c.实现状态)?'replaced':/历史/.test(c.名称)?'historical':/需.*迁移/.test(c.实现状态)?'migration-needed':'current',gap:c.缺口,functions:rows.find(r=>r.component.id===c.id)?.functions||[]};});
-for(const [id,b] of Object.entries(bindings))if(!components.some(c=>c.id===id))components.push({id,...b,extraction:coverage.records[id],level:'输入组合',design:b.design||null,states:b.states||'Empty / Ready / Busy / Error',params:b.params||'See executable Catalog',events:b.events||'See executable Catalog',implementation:'shared-display',adoption:b.source.startsWith('packages/input-controls/')?'standalone-react-extraction':'product-wrapper-source',lifecycle:'current',gap:'',functions:[]});
+for(const [id,b] of Object.entries(bindings))if(!components.some(c=>c.id===id))components.push({id,...b,extraction:coverage.records[id],level:'输入组合',design:b.design||null,states:b.states||'Empty / Ready / Busy / Error',params:b.params||'See executable Catalog',events:b.events||'See executable Catalog',implementation:'shared-display',adoption:b.adoption??(b.source.startsWith('packages/input-controls/')?'standalone-react-extraction':'product-wrapper-source'),lifecycle:'current',gap:'',functions:[]});
 for(const component of components){if(!coverage.records[component.id])throw Error('Unreviewed registry ID: '+component.id);const owner=coverage.records[component.id].sharedOwner;if(owner&&!bindings[owner])throw Error('Missing shared owner: '+owner);}
 for(const dir of ['figma/input-dock','figma/paint','figma/presentation','figma/fc','bilibili']){
  const from=path.join(repo,'apps/web/public/assets',dir),to=path.join(site,'public/assets',dir);mkdirSync(to,{recursive:true});
@@ -33,7 +33,22 @@ for (const name of ['assets', 'reference-assets', 'ASSET-SOURCES.md']) {
   mkdirSync(path.dirname(target), {recursive: true});
   cpSync(path.join(widgetPublic, name), target, {recursive: true});
 }
-packLibrary({destination: path.join(publicDir, 'input-controls'), toolingDirectory: site});
+const packageDownloads = path.join(publicDir, 'input-controls');
+packLibrary({destination: packageDownloads, toolingDirectory: site});
+// Ship the exact TSX in the local preview, where HEAD may still predate the controls.
+const widgetSources = new Set();
+for (const kind of inputControls.kinds) {
+  const entry = bindings['input-' + kind];
+  if (!entry?.source.startsWith('packages/input-controls/src/')) throw Error('Missing React binding: ' + kind);
+  const filename = path.basename(entry.source);
+  widgetSources.add(filename);
+  copyFileSync(path.join(repo, entry.source), path.join(packageDownloads, filename));
+}
+// Retire previous preview sources without touching versioned npm downloads.
+for (const name of readdirSync(packageDownloads)) {
+  if (name.endsWith('-widget.tsx') && !widgetSources.has(name)) rmSync(path.join(packageDownloads, name));
+}
+copyFileSync(path.join(repo, 'packages/input-controls/README.md'), path.join(packageDownloads, 'README.md'));
 const sourceDirty=execFileSync('git',['status','--porcelain','--','apps/design-system','packages/ui','packages/input-controls','apps/web/src'],{cwd:repo,encoding:'utf8'}).trim().length>0;
 const provenance={sourceDirty,sharedUiHash:sharedHash.digest('hex'),release:rules.release+' · Input controls '+inputControls.version,inputControls,sourceCommit:commit,registryVersion:definitions.version,registryHash:hash('docs/input-design-contract/definitions.json'),ruleHash:hash('apps/design-system/content/rules-snapshot.json'),polishHash:hash('packages/core/polish-actions.ts'),notion:rules.source,protocol:'v0.9.1',reactRenderer:'0.15.0',generatedBy:'scripts/prepare.mjs'};
 const data={components,icons:definitions.icons,provenance,rules:rules.rules};

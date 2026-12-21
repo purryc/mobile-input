@@ -16,6 +16,20 @@ const artwork: Record<string,string> = {
   close: `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M4.25 4.25L11.75 11.75M11.75 4.25L4.25 11.75" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"></path></svg>`,
 };
 
+// Single stroke artwork shared by all three Chip states.
+export const parameterPaths = {
+  opacity: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 3v18m3-16v14m3-12v10',
+  'corner-radius': 'M4 20V11a7 7 0 0 1 7-7h9M4 4v.1M10 20h.1M16 20h.1M20 10h.1M20 16h.1',
+  angle: 'M20 10a8 8 0 1 0-.6 6M20 4v6h-6M12 8v4l3 2',
+  'font-size': 'M2 19 8 5l6 14M4 14h8M16 12q5-2 5 2v5M21 15h-3a2 2 0 0 0 0 4q3 0 3-2',
+  spacing: 'M3 4v16M21 4v16M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3',
+  'stroke-width': 'M4 5h16M4 11h16M4 12h16M4 17h16M4 18h16M4 19h16',
+  size: 'M4 9V4h5M15 4h5v5M4 15v5h5M15 20h5v-5M4 20 20 4',
+};
+for (const [kind, d] of Object.entries(parameterPaths)) {
+  artwork[kind] = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="${d}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
 let sequence = 0;
 export function opticalIcon(kind: string, className: string): SVGSVGElement {
   const template = document.createElement('template');

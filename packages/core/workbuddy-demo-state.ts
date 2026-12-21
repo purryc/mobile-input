@@ -13,6 +13,7 @@ import {
   type LiveParameter,
   type TargetMaterial,
 } from "./live-workbuddy";
+import {taskOnly} from "./workbuddy-demo-web-search";
 export type Strokes = number[][][];
 export interface DemoMaterial extends TargetMaterial {
   blob: Blob;
@@ -81,14 +82,14 @@ export function recommendationIdentity(c: DemoControlBinding): string {
 }
 export function pendingDemoRecommendations(draft: DemoDraft): DemoControlBinding[] {
   const visible = new Set((draft.controls || []).map(recommendationIdentity));
-  return recommendControls(draft.text, {previous: draft.controls, dismissed: draft.dismissedControls})
+  return recommendControls(taskOnly(draft.text), {previous: draft.controls, dismissed: draft.dismissedControls})
     .filter(c => c.origin === "recommended" && !visible.has(recommendationIdentity(c)));
 }
 export function revealDemoRecommendations(draft: DemoDraft, ids?: readonly string[]): DemoDraft {
   return editDemoText(draft, draft.text, ids === undefined ? false : new Set(ids));
 }
 export function editDemoText(draft: DemoDraft, text: string, deferRecommendations: boolean | ReadonlySet<string> = false): DemoDraft {
-  const unblocked = recommendControls(text, {previous: draft.controls});
+  const unblocked = recommendControls(taskOnly(text), {previous: draft.controls});
   const dismissedControls = text.trim()
     ? (draft.dismissedControls || []).filter(key => {
         const match = unblocked.find(c => dismissalKey(c) === key);
@@ -97,7 +98,7 @@ export function editDemoText(draft: DemoDraft, text: string, deferRecommendation
       })
     : [];
   const visible = new Map((draft.controls || []).map(c => [recommendationIdentity(c), c]));
-  const candidates = recommendControls(text, {
+  const candidates = recommendControls(taskOnly(text), {
     previous: draft.controls,
     dismissed: dismissedControls,
   });
@@ -235,9 +236,9 @@ function projectControlValues(draft:DemoDraft, projected:ReturnType<typeof proje
 /** One scoped ownership rule for the editor and the sent parameters. Dismissed
  * inferred entries must not reappear as broad native keyword matches. */
 export function demoNativeParameters(draft:DemoDraft):LiveParameter[] {
- const candidates=recommendControls(draft.text);
+ const candidates=recommendControls(taskOnly(draft.text));
  const shadows=[...(draft.controls||[]),...candidates.filter(c=>draft.dismissedControls?.includes(dismissalKey(c)))];
- const nativeText=candidates.filter(c=>c.kind==='connectors').reduce((text,c)=>text.slice(0,c.start)+' '.repeat(c.end-c.start)+text.slice(c.end),draft.text);
+ const nativeText=candidates.filter(c=>c.kind==='connectors').reduce((text,c)=>text.slice(0,c.start)+' '.repeat(c.end-c.start)+text.slice(c.end),taskOnly(draft.text));
  return resolveLiveParameters(nativeText,draft.parameters).filter(p=>!shadows.some(c=>
    !c.detached && (c.scope||'全文')===p.scope &&
    ((c.kind===p.kind&&(c.kind!=='color'||c.role===p.role)) ||

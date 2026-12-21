@@ -1,12 +1,77 @@
 import {WidgetFooter, type WidgetResetProps} from "./widget-footer";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { AuxiliaryPanel } from "./auxiliary-panel";
 import { WidgetIcon } from "./widget-icon";
-import { useWidgetEnvironment, useWidgetText } from "./environment";
+import { useWidgetEnvironment, useWidgetText, useWidgetThemeStyle } from "./environment";
 import {
   SKETCH_WIDTH,
   SKETCH_HEIGHT,
   defaultSketchInk, eraseSketchAt, inkHex, sketchInks,
 } from "./sketch-geometry";
+
+export interface SketchWorkspaceProps {
+  id?: string;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+/** Mount while open. The host owns the drawing so it survives closing the workspace. */
+export function SketchWorkspace({ id, title, onClose, children }: SketchWorkspaceProps) {
+  const { portalRoot } = useWidgetEnvironment();
+  const style = useWidgetThemeStyle();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    const trigger = node.ownerDocument.activeElement;
+    node.showModal();
+    return () => {
+      node.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected && !trigger.matches(":focus")) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
+  }, [portalRoot]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <dialog ref={dialog} id={id} aria-label={title} style={style}
+      className="input-controls-theme input-controls-popover ic-sketch-workspace"
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <AuxiliaryPanel title={title} onClose={onClose}>{children}</AuxiliaryPanel>
+    </dialog>,
+    portalRoot || document.body,
+  );
+}
+
+// Render in the same logical units as the exported SVG, independent of display density.
+function paintSketch(canvas: HTMLCanvasElement, strokes: number[][][], initialInk: number) {
+  const scale = window.devicePixelRatio || 1;
+  const width = Math.round(canvas.clientWidth * scale);
+  const height = Math.round(canvas.clientHeight * scale);
+  if (!width || !height) return;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.setTransform(width / SKETCH_WIDTH, 0, 0, height / SKETCH_HEIGHT, 0, 0);
+  context.clearRect(0, 0, SKETCH_WIDTH, SKETCH_HEIGHT);
+  context.lineCap = context.lineJoin = "round";
+  context.lineWidth = 1.5;
+  for (const stroke of strokes) {
+    if (!stroke.length) continue;
+    context.beginPath();
+    context.strokeStyle = inkHex(stroke[0][2] ?? initialInk);
+    context.moveTo(stroke[0][0] * SKETCH_WIDTH, stroke[0][1] * SKETCH_HEIGHT);
+    for (let i = 1; i < stroke.length; i++) {
+      context.lineTo(stroke[i][0] * SKETCH_WIDTH, stroke[i][1] * SKETCH_HEIGHT);
+    }
+    context.stroke();
+  }
+}
+
 export function SketchWidget(props: SketchWidgetProps) { return <SketchSession key={props.ownerId} {...props}/>; }
 function SketchSession({
   strokes, onReset, canReset, legacyInk,
@@ -32,25 +97,46 @@ function SketchSession({
   const initialInk = legacyInk?.rgb ?? defaultSketchInk;
   const palette = legacyInk ? [legacyInk, ...sketchInks] : sketchInks;
   const [ink, setInk] = useState<number>(initialInk);
+  const canvas = useRef<HTMLCanvasElement>(null);
   const lines = useRef(strokes),
     drawing = useRef(false),
     pointer = useRef<number | null>(null),
     history = useRef<number[][][][]>([]),
     before = useRef<number[][][]>([]);
   lines.current = strokes;
-  const activeCallback=useRef(onActive);activeCallback.current=onActive;
-  useEffect(()=>()=>{if(drawing.current){drawing.current=false;activeCallback.current(false);}},[]);
+  useLayoutEffect(() => {
+    if (canvas.current) paintSketch(canvas.current, strokes, initialInk);
+  }, [strokes, initialInk]);
+  useLayoutEffect(() => {
+    const surface = canvas.current;
+    if (!surface) return;
+    const repaint = () => paintSketch(surface, lines.current, initialInk);
+    const observer = new ResizeObserver(repaint);
+    observer.observe(surface);
+    window.addEventListener("resize", repaint);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", repaint);
+    };
+  }, [initialInk]);
+  const callbacks = useRef({onActive, onEnd});
+  callbacks.current = {onActive, onEnd};
+  useEffect(() => () => {
+    // The workspace can close while the pointer is still down.
+    if (!drawing.current) return;
+    drawing.current = false;
+    pointer.current = null;
+    callbacks.current.onActive(false);
+    callbacks.current.onEnd?.(lines.current);
+  }, []);
   const [tool, setTool] = useState<"pen" | "eraser">("pen"),
     [revision, setRevision] = useState(0);
-  const point = (e: React.PointerEvent<SVGSVGElement>) => {
-    const matrix = e.currentTarget.getScreenCTM();
-    if (!matrix) return null;
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
-      matrix.inverse(),
-    );
+  const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
     return [
-      Math.max(0, Math.min(1, p.x / SKETCH_WIDTH)),
-      Math.max(0, Math.min(1, p.y / SKETCH_HEIGHT)),
+      Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+      Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
     ];
   };
   const update = (v: number[][][]) => {
@@ -61,7 +147,7 @@ function SketchSession({
     history.current = [...history.current.slice(-49), v];
     setRevision((n) => n + 1);
   };
-  const end = (e: React.PointerEvent<SVGSVGElement>) => {
+  const end = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!drawing.current || e.pointerId !== pointer.current) return;
     drawing.current = false;
     pointer.current = null;
@@ -123,14 +209,14 @@ function SketchSession({
           ))}
         </div>
       </div>
-      <svg role="img" tabIndex={0}
+      <canvas ref={canvas} role="img" tabIndex={0}
         className="ic-agent-sketch-surface"
-        viewBox={`0 0 ${SKETCH_WIDTH} ${SKETCH_HEIGHT}`}
-        preserveAspectRatio="none"
-        aria-label={uiText("布局画板")}
+        data-stroke-count={strokes.length}
+        aria-label={uiText("手绘批注")}
+        aria-disabled={busy}
         data-tool={tool}
         onPointerDown={(e) => {
-          if (busy || drawing.current || !e.isPrimary) return;
+          if (busy || drawing.current || !e.isPrimary || e.button !== 0) return;
           const p = point(e);
           if (!p) return;
           e.preventDefault();
@@ -160,23 +246,9 @@ function SketchSession({
         onPointerUp={end}
         onPointerCancel={end}
         onLostPointerCapture={end}
-      >
-        {strokes.map((s, i) => (
-          <polyline
-            key={i}
-            points={s
-              .map(([x, y]) => `${x * SKETCH_WIDTH},${y * SKETCH_HEIGHT}`)
-              .join(" ")}
-            fill="none"
-            stroke={inkHex(s[0]?.[2] ?? initialInk)}
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ))}
-      </svg>
+      />
       <WidgetFooter onReset={() => {remember(lines.current); if (onReset) onReset(); else {update(initialStrokes);onEnd?.(initialStrokes);} setTool("pen");setInk(initialInk);}}
-        canReset={!busy && (canReset ?? (strokes !== initialStrokes))} onConfirm={onAdopt} confirmLabel={uiText("采用布局草图")} disabled={busy || !strokes.some(s => s.length > 1)}/>
+        canReset={!busy && (canReset ?? (strokes !== initialStrokes))} onConfirm={onAdopt} confirmLabel={uiText("采用手绘批注")} disabled={busy || !strokes.some(s => s.length > 1)}/>
     </>
   );
 }

@@ -19,6 +19,8 @@ const roots = [
   "scripts/demo-input-controls.ts",
   "packages/core/workbuddy-demo-controls.test.ts",
   "tests/workbuddy-demo-controls.spec.ts",
+  "tests/workbuddy-demo-web-search.spec.ts",
+  "packages/core/workbuddy-demo-web-search.test.ts",
   "tests/workbuddy-demo-recommendations.spec.ts",
   "packages/core/workbuddy-demo-recommendations.test.ts",
   "docs/xiaoyi-work-specification.md",

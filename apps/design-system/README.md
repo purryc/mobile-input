@@ -14,17 +14,26 @@ The preview uses `/mobile-input/` and hash routes so component deep links surviv
 ## Source ownership
 
 - Notion is the sole authoring source for design rules. `content/rules-snapshot.json` is a reviewed publication excerpt with source edit time, not a second rulebook. Update Notion first, then replace the release excerpt and version.
-- `docs/input-design-contract/definitions.json` owns existing stable IDs. `content/component-bindings.json` connects those IDs to the live examples and registers three newly exposed entries. `scripts/prepare.mjs` combines them; the website does not maintain a duplicate catalog list.
+- `docs/input-design-contract/definitions.json` owns existing stable IDs. `content/component-bindings.json` connects those IDs to live examples and registers additional package controls. `scripts/prepare.mjs` combines them; the website does not maintain a duplicate catalog list.
 - `src/catalog-api.ts` owns the executable A2UI APIs; renderer, schema downloads and examples use it. Official protocol v0.9.1, `@a2ui/react` and `@a2ui/web_core` 0.15.0 are pinned. Zod 3 is isolated from product Zod 4; React and icon dependencies resolve through the site.
-- `public/generated/`, `public/reference-assets/`, `src/generated.json`, `src/prompts.json` and `dist/` are reproducible build output. Do not edit them. Generated assets contain only widget SVGs, public metadata and fictional examples.
+- `public/generated/`, `public/reference-assets/`, `src/generated.json`, `src/prompts.json` and `dist/` are reproducible build output. Do not edit them. Generated assets include the package archive, editable TSX entry files, integration guide, public assets, metadata and example fixtures.
 
 ## Honest capability boundaries
 
-96 registry entries are accounted for, including historical entries. 28 entries have real interactive specimens; seven have A2UI bindings. The remaining entries link to Figma and source, with explicit specimen and A2UI status. Component screenshots are not shipped or used as substitutes for live controls. Registry evidence is not real-device acceptance.
+The registry includes current and historical entries. Its live counts come from the generated catalog. Seven entries have A2UI bindings. Sources and design links are listed where available. Component screenshots are not shipped or used as substitutes for live controls. Registry evidence is not real-device acceptance.
 
 `ContextualPolishActions` reuses real presentation, `contextualPolishActions` and parameter protection. The independent `DemoEditor` mirrors product text-history semantics without importing `usePhoneEditing`. Results are fixed fixture transformations, never model generation; custom text can evaluate actions but receives no fabricated output. Original internal model instructions remain untranslated and read-only.
 
-The site never imports native/runtime modules, opens devices, sends model requests, or writes product storage. Locale is memory-only. Attachment examples operate on fictional state; confirmation and removal demonstrate synchronization to the original unsent draft. This does not submit real tasks.
+The site does not import the product runtime, send model requests or write product storage. Locale is memory-only. Attachment examples use local state. The camera and screen controls may request browser permissions after an explicit action. The examples never submit real tasks.
+
+## Component List 1.9.0-preview.1
+
+The compact page at `xiaoyi-controls.html` and the individual `#/components/input-{kind}` pages share the package previews. The 21 widgets include the original 13, seven new React parameters and a host-backed background Web Search tool. The local development host starts a disposable hidden browser on demand. A sourced excerpt is inserted automatically. Archive lists Palette, Time, Output Format, Experts, Connectors and Skills in that order. These six controls keep their public imports and deep links.
+
+- Opacity, corner radius, font size, spacing and stroke width each link a slider and numeric input. Angle uses a dial. Size supports independent width and height or a locked aspect ratio.
+- Camera supports photos, silent video and document scans. Screen capture uses its own entry. The gallery can show host-provided suggestions. Freehand annotation (手绘批注) opens a large drawing canvas and keeps the `sketch` ID.
+- The original prototype, design references and historical intent examples cover the original controls only. The preview does not add A2UI components.
+- Check the full and compact previews with `tests/input-controls.browser.ts` and `tests/compact.browser.ts`. Set `DESIGN_SYSTEM_URL` to the site base including `/mobile-input/`, and set `INPUT_CONTROLS_PORT` if the package host uses a port other than 5199.
 
 ## Release and rollback
 
