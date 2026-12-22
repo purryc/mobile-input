@@ -1,6 +1,7 @@
+import { displayFont } from "../../../packages/core/poster-adjustments";
 import {controlLabel,valueLabel} from "../../../packages/core/workbuddy-demo-controls";
 import {CaptureTile} from "@mobile-input/controls";
-import {uiText, uiLanguage} from "./i18n";
+import {uiText, uiLanguage, useUILanguage} from "./i18n";
 import {
   createElement,
   useEffect,
@@ -21,9 +22,12 @@ import type {
 } from "../../../packages/core/workbuddy-demo-generation";
 import { deckLayouts, type DeckPage } from "../../../packages/core/web-deck";
 import {
-  markdownUnits,
   markdownLeaves,
 } from "../../../packages/core/markdown-selection";
+import { editResultByName, documentTargets, type DocumentBinding, updateMarkdown } from "../../../packages/core/artifact-result-edit";
+
+import { ArtifactHoverLabel } from "./artifact-hover-label";
+import { SlideCanvas } from "./presentation/SlideCanvas";
 import { WebDeckPageFrame } from "./web-deck-page-frame";
 import "./workbuddy-file-browser.css";
 import "./workbuddy-direct-editor.css";
@@ -169,8 +173,8 @@ function artifactBody(artifact: DemoArtifact): DemoOutput {
   if (artifact.kind === "slides")
     return { kind: "slides", deck: artifact.deck };
   if (artifact.kind === "document")
-    return { kind: "document", markdown: artifact.markdown };
-  return { kind: "image", mime: artifact.mime, data: artifact.data };
+    return { kind: "document", markdown: artifact.markdown, blockIds:artifact.blockIds, styles:artifact.styles };
+  return { kind: "image", mime: artifact.mime, data: artifact.data, tint:artifact.tint, hidden:artifact.hidden };
 }
 export function editDemoArtifact(
   artifact: DemoArtifact,
@@ -218,6 +222,14 @@ async function download(artifact: DemoArtifact, materials: DemoMaterial[]) {
     return;
   }
   if (artifact.kind === "image") {
+    if (artifact.hidden) return;
+    if (artifact.tint) {
+      const canvas = document.createElement("canvas");
+      await renderTintedImage(canvas, artifact);
+      const blob = await new Promise<Blob|null>(done => canvas.toBlob(done,"image/png"));
+      if (!blob) throw Error("图片保存失败");
+      return saveDownload(blob, artifact.title+".png");
+    }
     const bytes = Uint8Array.from(atob(artifact.data), (c) => c.charCodeAt(0));
     saveDownload(
       new Blob([bytes], { type: artifact.mime }),
@@ -253,19 +265,68 @@ async function download(artifact: DemoArtifact, materials: DemoMaterial[]) {
     artifact.title + ".html",
   );
 }
+type ImageOutput = Extract<DemoOutput,{kind:"image"}>;
+async function renderTintedImage(canvas: HTMLCanvasElement, image: ImageOutput) {
+  const source = new Image();
+  source.src = "data:"+image.mime+";base64,"+image.data;
+  await source.decode();
+  canvas.width = source.naturalWidth;
+  canvas.height = source.naturalHeight;
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(source,0,0);
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = image.tint!;
+  ctx.globalAlpha = .42;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+}
+function TintedImage({image}:{image:ImageOutput & {title:string}}) {
+  const ref=useRef<HTMLCanvasElement>(null);
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    let current=true;
+    const canvas=document.createElement("canvas");
+    renderTintedImage(canvas,image).then(()=>{
+      if (!current || !ref.current) return;
+      const target=ref.current;
+      target.width=canvas.width;
+      target.height=canvas.height;
+      target.getContext("2d")!.drawImage(canvas,0,0);
+      setFailed(false);
+    }).catch(()=>{if(current)setFailed(true)});
+    return ()=>{current=false};
+  },[image]);
+  return failed ? <span role="alert">图片预览失败，请撤销后重试</span> :
+    <canvas ref={ref} data-artifact-part="image" role="img" aria-label={image.title}/>;
+}
+
 function Markdown({
-  text,
-  change,
+  doc, change, point, select, selectedId,
 }: {
-  text: string;
-  change: (text: string) => void;
+  doc: Extract<DemoArtifact,{kind:"document"}>;
+  change: (text: string, id: string) => void;
+  point: (id?:string) => void;
+  select: (id:string) => void;
+  selectedId?: string;
 }) {
-  const units = markdownUnits(text);
+  const {markdown:text, styles} = doc;
+  const targets = documentTargets(doc);
+  const english = useUILanguage() === "en";
+  const [editing, setEditing] = useState<string>();
   return (
-    <div className="wbf-visual-editor wb-markdown-direct">
-      {units.map((unit, i) => (
-        <div
-          key={i}
+    <div className="wbf-visual-editor wb-markdown-direct artifact-hover-host" data-artifact-scope={targets.scope}>
+      <ArtifactHoverLabel />
+      {targets.items.map(({id,part,value:{unit,i}}) => {
+        const Block = (["p", "h1", "h2", "h3", "h4", "h5", "h6"] as const)[unit.heading] ?? "p";
+        return <Block
+          data-artifact-part={part}
+          data-artifact-label={targets.label(id,english)}
+          data-target={id}
+          data-located={selectedId === id || undefined}
+          onPointerEnter={() => point(id)}
+          onPointerLeave={() => point()}
+          onPointerCancel={() => point()}
+          style={{color:styles?.[i]?.color,fontFamily:styles?.[i]?.fontFamily ? displayFont(styles[i].fontFamily!) : undefined}}
+          key={id}
           className={
             "wbf-block md-unit" + (unit.heading ? " md-h" + unit.heading : "")
           }
@@ -273,16 +334,20 @@ function Markdown({
           aria-label={uiText("Markdown 正文")}
           contentEditable
           suppressContentEditableWarning
-          onFocus={(e) => {
-            e.currentTarget.textContent = unit.text;
+          onFocus={() => {
+            select(id);
+            setEditing(id);
           }}
           onBlur={(e) => {
             const value = e.currentTarget.innerText;
-            if (value !== unit.text)
-              change(text.slice(0, unit.start) + value + text.slice(unit.end));
+            setEditing(undefined);
+            if (value !== unit.text) {
+              const content = unit.cell === undefined ? value : value.replace(/\n/g," ").replace(/(?<!\\)\|/g,"\\|");
+              change(text.slice(0, unit.start) + content + text.slice(unit.end), id);
+            }
           }}
         >
-          {markdownLeaves(unit.text).map((leaf, j) => (
+          {editing === id ? unit.text : markdownLeaves(unit.text).map((leaf, j) => (
             <span
               key={j}
               style={{
@@ -298,16 +363,23 @@ function Markdown({
               {leaf.text}
             </span>
           ))}
-        </div>
-      ))}
+        </Block>;
+      })}
     </div>
   );
 }
+export type ArtifactCommand = {
+  capture: () => DocumentBinding | undefined;
+  submit: (text:string, binding?:DocumentBinding) => boolean;
+};
+type CommandRef = {current: ArtifactCommand | null};
 function ArtifactEditor({
+  commandRef,
   artifact,
   materials,
   onChange,
 }: {
+  commandRef: CommandRef;
   artifact: DemoArtifact;
   materials: DemoMaterial[];
   onChange: (a: DemoArtifact) => void;
@@ -323,6 +395,40 @@ function ArtifactEditor({
     page = deck?.pages[index];
   const change = (body: DemoOutput) =>
     onChange(editDemoArtifact(artifact, body));
+  const replacement = useRef<HTMLInputElement>(null);
+  const hovered = useRef<string | undefined>(undefined);
+  const [selectedId, setSelectedId] = useState<string>();
+  const documentRoot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const capture = () => artifact.kind === "document" ? {
+      targets: documentTargets(artifact),
+      pointedId: source ? undefined : hovered.current ?? selectedId,
+    } : undefined;
+    commandRef.current = {capture, submit(raw, binding = capture()) {
+      if (binding && binding.targets.scope !== artifact.id) {
+        setError("已切换成果，请重新指定修改对象");
+        return true;
+      }
+      const edit = editResultByName(artifact, raw, binding);
+      if (!edit) return false;
+      setError("error" in edit ? edit.error : "");
+      if ("locate" in edit) {
+        setSource(false);
+        setSelectedId(edit.locate);
+        requestAnimationFrame(() => {
+          documentRoot.current?.querySelector(`[data-target="${CSS.escape(edit.locate)}"]`)?.scrollIntoView({block:"nearest"});
+        });
+      }
+      if ("pickImage" in edit) replacement.current?.click();
+      if ("next" in edit) {
+        setSource(false);
+        setSelectedId(edit.targetId);
+        change(edit.next);
+      }
+      return true;
+    }};
+    return () => { commandRef.current = null; };
+  });
   const patch = (patch: Partial<DeckPage>) =>
     deck &&
     page &&
@@ -336,6 +442,7 @@ function ArtifactEditor({
       },
     });
   const history = (redo: boolean) => {
+    setError("");
     const from = redo ? artifact.future : artifact.history,
       target = from?.at(-1);
     if (target)
@@ -377,6 +484,7 @@ function ArtifactEditor({
         </span>
         <span />
         <button
+          disabled={artifact.kind === "image" && artifact.hidden}
           aria-label={uiText("下载成果")}
           onClick={() =>
             void download(artifact, materials).catch(() =>
@@ -386,7 +494,7 @@ function ArtifactEditor({
         >
           <I.Download size={16} />{uiText("下载")}</button>
       </div>
-      {artifact.kind !== "image" && (
+      {(artifact.kind !== "image" || !!artifact.history?.length || !!artifact.future?.length) && (
         <nav className="deck-editor-toolbar">
           <button
             aria-label={uiText("撤销成果编辑")}
@@ -409,7 +517,7 @@ function ArtifactEditor({
               <button onClick={() => setPlaying(true)}>
                 <I.PlayCircle size={17} />{uiText("放映")}</button>
             </>
-          ) : (
+          ) : artifact.kind === "document" && (
             <button aria-pressed={source} onClick={() => setSource(!source)}>
               {uiText(source ? "返回文档" : "编辑 Markdown")}
             </button>
@@ -568,30 +676,49 @@ function ArtifactEditor({
       ) : artifact.kind === "document" ? (
         <div className="wbf-scroll">
           <div className="wbf-content">
-            <div className="wbf-text-page">
+            <div className="wbf-text-page" ref={documentRoot}>
               {source ? (
                 <textarea
                   aria-label={uiText("Markdown 源文档")}
                   value={artifact.markdown}
                   onChange={(e) =>
-                    change({ kind: "document", markdown: e.target.value })
+                    change(updateMarkdown(artifact,e.target.value))
                   }
                 />
               ) : (
                 <Markdown
-                  text={artifact.markdown}
-                  change={(markdown) => change({ kind: "document", markdown })}
+                  doc={artifact}
+                  point={id => {hovered.current = id;}}
+                  select={setSelectedId}
+                  selectedId={selectedId}
+                  change={(markdown,id) => change(updateMarkdown(artifact,markdown,id))}
                 />
               )}
             </div>
           </div>
         </div>
       ) : artifact.kind === "image" ? (
-        <div className="wbf-image-preview demo-generated-image">
-          <img
+        <div className="wbf-image-preview demo-generated-image artifact-hover-host">
+          <ArtifactHoverLabel />
+          <input ref={replacement} type="file" hidden accept="image/png,image/jpeg,image/webp"
+            onChange={async e=>{
+              const input=e.currentTarget, file=input.files?.[0];
+              input.value="";
+              if(!file)return;
+              try {
+                if (!["image/png","image/jpeg","image/webp"].includes(file.type)) throw Error();
+                const url=await imageData(file);
+                const img=new Image();
+                img.src=url;
+                await img.decode();
+                if (input===replacement.current) change({kind:"image",mime:file.type,data:url.split(",")[1]});
+              } catch {setError("图片读取失败，请重新选择 PNG、JPEG 或 WebP 图片");}
+            }}/>
+          {artifact.hidden ? null : artifact.tint ? <TintedImage image={artifact}/> :
+          <img data-artifact-part="image"
             src={`data:${artifact.mime};base64,${artifact.data}`}
             alt={artifact.title}
-          />
+          />}
         </div>
       ) : null}
       {error && <p role="alert">{uiText(error)}</p>}
@@ -621,14 +748,18 @@ function ArtifactEditor({
   );
 }
 export function DemoTaskView({
+  commandRef,
   draft,
   composer,
+  onOpenLive,
   onStop,
   onRetry,
   onArtifact,
 }: {
+  commandRef: CommandRef;
   draft: DemoDraft;
   composer: ReactNode;
+  onOpenLive: (request:string,file:string)=>void;
   onStop: (id: string) => void;
   onRetry: (request: DemoRequest) => void;
   onArtifact: (request: string, artifact: DemoArtifact) => void;
@@ -787,12 +918,26 @@ export function DemoTaskView({
                 <I.PanelRightClose size={16} />
               </button>
             </div>
-            <ArtifactEditor
+            {chosen.artifact.liveDeck?.source === "generated" ? (
+              <div className="wbf-document">
+                <div className="wbf-file-meta">
+                  <span><FileIcon kind="slides"/><b>{chosen.artifact.title}</b></span>
+                  <button disabled={chosen.request.status==="running"}
+                    onClick={()=>onOpenLive(chosen.request.id,chosen.artifact.id)}>
+                    <I.Pencil size={16}/>Live Edit
+                  </button>
+                </div>
+                <div className="ld-results-preview">
+                  {chosen.artifact.liveDeck.pages.map(p=><SlideCanvas key={p.id} page={p} thumbnail/>)}
+                </div>
+              </div>
+            ) : <ArtifactEditor
+              commandRef={commandRef}
               key={chosen.artifact.id}
               artifact={chosen.artifact}
               materials={chosen.request.materials}
               onChange={(a) => onArtifact(chosen.request.id, a)}
-            />
+            />}
           </aside>
         )}
       </div>

@@ -1,0 +1,16 @@
+.artifact-hover-host {
+  position: relative;
+}
+.artifact-hover-label {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 4px 4px 4px 0;
+  color: #fff;
+  background: #6953b3;
+  font: 500 12px/16px system-ui, sans-serif;
+  box-shadow: 0 1px 4px #23154c20;
+}

@@ -173,7 +173,10 @@ test("file and image selection, sketch adoption, and capture confirmation update
     } else {
       await page.getByRole("button", { name: "Use a sample image" }).click();
     }
-    await expect(page.getByText("Awaiting confirmation")).toBeVisible();
+    if (kind === "scanner") {
+      await expect(page.getByRole("img", { name: "Sample reference.svg" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Retake" })).toBeVisible();
+    } else await expect(page.getByText("Awaiting confirmation")).toBeVisible();
     await page.getByRole("button", { name: "Confirm materials" }).click();
     await expect(page.locator(".demo-attachments :is(.demo-material,.ic-demo-material)")).toHaveCount(
       1,

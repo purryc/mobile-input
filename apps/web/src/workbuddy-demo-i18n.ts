@@ -1,7 +1,10 @@
 import {registerUILabels} from './i18n';
 registerUILabels({
-'将删除草稿、材料和编辑记录，保留「生成推广海报」入口并恢复初始海报。':'Delete drafts, materials and edit history, keeping the promotion poster task with its original poster.',
-'海报初始化失败，演示数据已保留，请重试。':'Could not restore the original poster. Your demo data is preserved; please retry.',
+'示例任务':'Sample tasks','新任务 · Prompt 转 Chip':'New task · Prompt to Chip',
+'编辑产品演示 PPT':'Product slides',
+'首页输入框控件样式':'Home prompt controls','蓝色文字':'Blue text','加粗文字':'Bold text','黑色下划线':'Black underline',
+'将删除当前列表中的个人任务、材料和编辑记录，并重置两个示例。已隐藏的海报会保留。':'Delete visible personal tasks, materials and edits, and reset two samples. Hidden posters will be preserved.',
+'示例初始化失败，演示数据已保留，请重试。':'Could not restore the samples. Your demo data is preserved; please retry.',
 '小艺Work':'Xiaoyi Work','多模态输入':'Multimodal input','小艺形象':'Xiaoyi mascot',
 '轻松工作，就用小艺Work':'Work made easy with Xiaoyi Work',
 '快捷创作':'Quick create','文档生成':'Documents','演示文稿':'Presentations','图片生成':'Images',

@@ -71,18 +71,21 @@ test('blocked send resumes suggestions while pending materials stay owned',async
  await page.clock.runFor(1400);await expect(recommended(page)).toHaveCount(1);await expect(page.getByRole('button',{name:'确认图片选择',exact:true})).toBeVisible();
 });
 
-test('one continuous utterance keeps explicit chips live and releases recommendations progressively per sentence',async({page})=>{
+test('one continuous utterance reveals explicit and suggested controls together after each pause',async({page})=>{
  await page.addInitScript(()=>{(window as any).__voice=[];(window as any).SpeechRecognition=class{onstart:any;onend:any;onresult:any;constructor(){(window as any).__voice.push(this)}start(){this.onstart?.()}stop(){this.onend?.()}abort(){}}});
  await open(page);await page.locator('.demo-voice').click();
  const firstSentence='准备简短培训，主题色用蓝色';
  await page.evaluate(t=>(window as any).__voice.at(-1).onresult({results:[{0:{transcript:t},isFinal:false}]}),firstSentence);
+ await expect(editor(page)).toHaveAttribute("data-value",firstSentence);
+ await page.clock.runFor(999);await expect(editor(page).locator('.ic-sentence-token')).toHaveCount(0);
+ await page.clock.runFor(1);
  await expect(page.locator('.ic-sentence-token[data-kind=color]')).toBeVisible();
- await page.clock.runFor(1000);await expect(page.locator('[data-preparing=true]')).toHaveCount(1);
+ await expect(recommended(page)).toHaveCount(1);
  const fullText='准备简短培训，主题色用蓝色，整体沉静专业，希望直观看到产品的样子。';
  await page.evaluate(t=>(window as any).__voice.at(-1).onresult({results:[{0:{transcript:t},isFinal:false}]}),fullText);
- await page.clock.runFor(400);await expect(recommended(page)).toHaveCount(1);
- await page.clock.runFor(1000);await expect(recommended(page)).toHaveCount(2);
- await page.clock.runFor(220);await expect(recommended(page)).toHaveCount(3);
+ await expect(editor(page)).toHaveAttribute("data-value",fullText);
+ await page.clock.runFor(999);await expect(recommended(page)).toHaveCount(1);
+ await page.clock.runFor(1);await expect(recommended(page)).toHaveCount(3);
  await page.locator('.demo-voice').click();await page.clock.runFor(1800);
  await page.locator('.demo-voice').click();await page.clock.runFor(3000);await expect(recommended(page)).toHaveCount(3);
  await page.locator('.demo-voice').click();await page.clock.runFor(3000);await expect(page.locator('[data-sweep=true]')).toHaveCount(0);
@@ -222,3 +225,58 @@ test('a connector recommendation can be edited in its row without rewriting the 
   await expect(chip).toHaveAttribute('data-origin','manual');
   await expect(editor(page)).toHaveText(prompt);
 });
+
+for (const style of ['chip', 'blue', 'bold', 'underline']) {
+  test('dictation shows continuous literal text until a full second of silence · '+style, async ({page}) => {
+    await page.addInitScript(mode => {
+      localStorage.setItem('xiaoyi-work.home-prompt-style', mode);
+      (window as any).SpeechRecognition = class {
+        onstart: any; onend: any;
+        start() { (window as any).engine = this; this.onstart?.(); }
+        stop() { this.onend?.(); }
+        abort() {}
+      };
+    }, style);
+    await open(page);
+    const box = editor(page), mic = page.locator('.demo-voice');
+    const say = (text:string, final=false) => page.evaluate(([transcript,isFinal]) =>
+      (window as any).engine.onresult({results:[{0:{transcript},isFinal}]}), [text,final] as const);
+    await expect(page.locator('.wb-home')).toHaveAttribute('data-prompt-style',style);
+    await mic.click();
+    const first = '介绍折叠电脑，时长10分钟。';
+    await say(first.slice(0,-1));
+    await page.clock.runFor(800);
+    await say(first);
+    await page.clock.runFor(999);
+    await expect(box).toHaveText(first);
+    await expect(box.locator('button')).toHaveCount(0);
+    await page.clock.runFor(1);
+    const duration = box.locator('[data-kind=duration]');
+    await expect(duration).toBeVisible();
+    const colors = box.locator('[data-kind=color]');
+    const second = '\n背景用灰色，字体用黑色，\r\n主题色用红色。';
+    await say(first+second);
+    await page.clock.runFor(800);
+    const corrected = first+second.replace('红色','蓝色');
+    await say(corrected);
+    await page.clock.runFor(700);
+    await say(corrected,true);
+    await mic.click();
+    await page.clock.runFor(299);
+    await expect(box).toHaveAttribute('data-value',corrected.replace(/[\r\n]/g,''));
+    await expect(box.locator('br')).toHaveCount(0);
+    await expect(duration).toBeVisible();
+    await expect(colors).toHaveCount(0);
+    await page.clock.runFor(1);
+    await expect(colors).toHaveText(['灰色','黑色','蓝色']);
+    await colors.last().click();
+    await expect(page.locator('.demo-widget-wrap')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await mic.click();
+    await say('再加一张产品图片。');
+    await page.getByRole('button',{name:'新建演示',exact:true}).click();
+    await page.clock.runFor(1200);
+    await expect(box).toHaveAttribute('data-value','');
+    await expect(box.locator('button')).toHaveCount(0);
+  });
+}

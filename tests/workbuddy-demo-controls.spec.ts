@@ -37,7 +37,8 @@ for (const language of ["zh", "en"]) for (const [width, height] of [[1440, 960],
           box.y >= 15 && box.y + box.height <= height - 15;
       }).toBe(true);
       expect(await panel.locator('[aria-describedby]').evaluateAll(nodes => nodes.every(node => node.getAttribute('aria-describedby')!.split(/\s+/).every(id => document.getElementById(id))))).toBe(true);
-      expect(await panel.locator('.ic-live-wb-aux').evaluate(node=>getComputedStyle(node).padding)).toBe('16px');
+      // Match the pinned controls package's desktop-visual.css, including the shorter top inset.
+      await expect(panel.locator('.ic-live-wb-aux')).toHaveCSS('padding','10px 12px 12px');
       const images=panel.locator('img');
       await expect.poll(async()=>images.evaluateAll(nodes=>nodes.every(node=>(node as HTMLImageElement).complete&&(node as HTMLImageElement).naturalWidth>0))).toBe(true);
       await panel.screenshot({path:`artifacts/workbuddy-demo/visual-consistency-2026-11-11/after/${language}-${width}-${control.kind}.png`});
@@ -443,7 +444,8 @@ test("cancelling an asynchronous capture ignores late bytes", async ({
   await page.waitForFunction(
     () => typeof (window as any).finishCapture === "function",
   );
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Capture", exact: true })).toHaveCount(0);
   await page.evaluate(() => (window as any).finishCapture());
   await expect(page.locator(".ic-demo-capture-items img")).toHaveCount(0);
   await expect(page.locator(".demo-send")).toBeEnabled();
@@ -791,4 +793,194 @@ test("closing a pending system toolbar ignores its late capture", async ({page})
   await aborted;
   await expect(page.locator(".ic-demo-screen-selector-overlay")).toHaveCount(0);
   await expect(page.locator(".demo-attachments")).toHaveCount(0);
+});
+
+// The panel anchors to the full chip, including its border and optional remove button.
+const widgetAnchor = (page: any, kind: string) =>
+  page.locator(".ic-chip-surface").filter({has: page.locator(`.ic-sentence-token[data-kind="${kind}"]`)}).first();
+
+test("home prompt styles keep widget anchors and current values across modes, reload and results", async ({page}) => {
+  await page.goto("/?language=zh");
+  await page.route("**/api/workbuddy-demo/generate", route => route.fulfill({
+    contentType: "application/x-ndjson",
+    body: JSON.stringify({artifact:{id:"styled",kind:"document",title:"Demo",model:"mock",markdown:"# Demo"}})+'\n{"done":true}\n',
+  }));
+  const prompt = "演讲时长设为10分钟，主题色用蓝色。使用演示设计专家，选择演示文稿制作技能。";
+  await editor(page).fill(prompt);
+  const home = page.locator(".wb-home");
+  const settings = page.locator(".demo-settings > button");
+  const duration = chip(page,"duration");
+  await expect(home).toHaveAttribute("data-prompt-style","chip");
+  await expect(duration).toBeVisible();
+  await settings.click();
+  await expect(page.getByRole("radio",{name:"Chip"})).toBeChecked();
+  for (const [mode,label] of [["blue","蓝色文字"],["bold","加粗文字"]]) {
+    await page.getByRole("radio",{name:label}).check();
+    await expect(home).toHaveAttribute("data-prompt-style",mode);
+    await page.keyboard.press("Escape");
+    const panel = page.locator(".demo-widget-wrap");
+    for (const kind of ["duration","color","expert"]) {
+      const trigger = chip(page,kind);
+      await expect(trigger).toBeVisible();
+      if (kind === "expert") {
+        await expect(page.locator(".demo-capabilities .ic-chip-surface").first()).toHaveCSS("height","32px");
+      } else {
+        await expect(trigger.locator(".ic-optical-entity,.ic-optical-swatch").first()).toBeHidden();
+        await expect(trigger).toHaveCSS("font-weight",mode === "blue" ? "400" : "700");
+        if (mode === "blue") await expect(trigger).toHaveCSS("color","rgb(18, 100, 206)");
+      }
+      const anchor = widgetAnchor(page, kind);
+      const initial = (await anchor.boundingBox())!;
+      if (mode === "bold") await trigger.press("Enter");
+      else await trigger.click();
+      await expect(panel).toBeVisible();
+      await expect.poll(async () => Math.abs((await panel.boundingBox())!.y - initial.y - initial.height - 8)).toBeLessThan(1);
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      expect(Math.abs((await anchor.boundingBox())!.y - initial.y)).toBeLessThan(1);
+    }
+    await expect(editor(page)).toHaveAttribute("data-value",prompt);
+    if (mode === "blue") await settings.click();
+  }
+  await duration.click();
+  await page.getByRole("button",{name:"增加一分钟"}).click();
+  await page.keyboard.press("Escape");
+  await expect(duration).toHaveText("11");
+  await expect(editor(page)).toContainText("11分钟");
+  await expect(page.getByLabel("保存状态")).toHaveText("保存在这台电脑");
+  await page.reload();
+  await expect(home).toHaveAttribute("data-prompt-style","bold");
+  await expect(duration).toHaveText("11");
+  await expect(editor(page)).toContainText("11分钟");
+  await settings.click();
+  await page.getByRole("radio",{name:"Chip"}).check();
+  await expect(duration.locator(".ic-optical-entity")).toBeVisible();
+  await page.getByRole("radio",{name:"蓝色文字"}).check();
+  await page.keyboard.press("Escape");
+  await page.locator(".demo-send").click();
+  await expect(page.locator(".demo-task-compose")).toBeVisible();
+  await editor(page).fill(prompt);
+  await expect(duration.locator(".ic-optical-entity")).toBeVisible();
+});
+
+for (const [language, style, width] of [["zh", "蓝色文字", 1440], ["en", "Bold text", 800], ["en", "Black underline", 1024]] as const) {
+  test(`${style} text treatment keeps Agent chips and opens all 13 home widgets`, async ({page}) => {
+    const doc = readFileSync(new URL("../docs/workbuddy-demo-scenarios.zh.md", import.meta.url), "utf8");
+    const sample = [...doc.matchAll(/```text\n([\s\S]*?)\n```/g)][2][1];
+    const controls = listControls().filter(c => c.kind !== "polish");
+    await page.setViewportSize({width, height:960});
+    await page.goto("/?language="+language);
+    await editor(page).fill(sample);
+    await expect(page.locator(".demo-capabilities")).toBeVisible();
+    await expect(page.locator('[data-preparing="true"]')).toHaveCount(0);
+    await page.locator(".demo-settings > button").click();
+    await page.getByRole("radio",{name:style}).check();
+    await page.keyboard.press("Escape");
+    const agents = page.locator(".demo-capabilities .ic-chip-surface");
+    await expect(agents).toHaveCount(3);
+    for (const surface of await agents.all()) {
+      await expect(surface).toHaveCSS("height","32px");
+      await expect(surface.locator("img").first()).toBeVisible();
+    }
+    for (const {kind} of controls) {
+      const word = chip(page,kind);
+      await expect(word).toBeVisible();
+      await word.click();
+      const panel = page.locator(".demo-widget-wrap");
+      await expect(panel).toBeVisible();
+      await expect.poll(async () => {
+        const trigger = await widgetAnchor(page, kind).boundingBox();
+        const box = await panel.boundingBox();
+        if (!trigger || !box) return false;
+        return Math.abs(box.y-trigger.y-trigger.height-8)<1 &&
+          box.x<=trigger.x+1 && box.x+box.width>=trigger.x && box.x+box.width<=width-15;
+      },{message:style+" "+kind}).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      await expect(editor(page)).toHaveAttribute("data-value",sample);
+    }
+    await page.locator(".demo-capabilities .ic-demo-chip-remove").first().click();
+    await expect(agents).toHaveCount(2);
+    await expect(editor(page)).toHaveAttribute("data-value",sample);
+  });
+}
+
+test("suggested duration shows just the editable text while Agent chips keep their close buttons", async ({page}) => {
+  await page.goto("/?language=zh");
+  await page.getByRole("button", {name:"演示文稿", exact:true}).click();
+  const duration = chip(page, "duration");
+  const dismiss = editor(page).locator(".ic-demo-chip-remove");
+  const agents = page.locator(".demo-capabilities .ic-demo-chip-remove");
+  await expect(duration).toHaveText("10分钟");
+  await expect(dismiss.first()).toBeVisible();
+  await expect(agents).toHaveCount(2);
+  for (const style of ["蓝色文字", "加粗文字", "黑色下划线", "Chip"]) {
+    await page.locator(".demo-settings > button").click();
+    await page.getByRole("radio", {name:style}).check();
+    await page.keyboard.press("Escape");
+    await expect(editor(page).locator(".ic-demo-chip-remove:visible")).toHaveCount(style === "Chip" ? 1 : 0);
+    await expect(agents.first()).toBeVisible();
+    if (style === "黑色下划线") {
+      await page.reload();
+      await expect(page.locator(".wb-home")).toHaveAttribute("data-prompt-style", "underline");
+      const label = duration.locator(".ic-demo-chip-label");
+      await expect(label).toHaveCSS("text-decoration-line", "underline");
+      await expect(label).toHaveCSS("color", "rgb(0, 0, 0)");
+      for (const property of ["font-family", "font-size", "font-weight"]) {
+        const original = await editor(page).evaluate((el: Element, prop: string) => getComputedStyle(el).getPropertyValue(prop), property);
+        await expect(label).toHaveCSS(property, original);
+      }
+    }
+    await duration.click();
+    await expect(page.getByRole("button", {name:"增加一分钟"})).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("sidebar samples keep editable prompts separate from personal tasks and Live Edit", async ({page}) => {
+  await page.goto("/?language=zh");
+  const samples = page.getByRole("navigation", {name:"示例任务"});
+  const personal = page.getByRole("navigation", {name:"演示草稿"});
+  const styles = samples.getByRole("button", {name:"文本样式对比"});
+  const full = samples.getByRole("button", {name:"新任务 · Prompt 转 Chip"});
+  await expect(samples.getByRole("button")).toHaveCount(2);
+  await expect(styles).toHaveCount(0);
+  await expect(page.locator(".wb-sidebar nav svg, .wb-history-item svg")).toHaveCount(0);
+  await expect(editor(page)).toHaveAttribute("data-value", "");
+  await editor(page).fill("保留我的个人草稿");
+  await full.click();
+  const text = await editor(page).getAttribute("data-value");
+  expect(text).toContain("简短的演讲报告");
+  await expect(editor(page).locator('[data-kind=color]')).toHaveCount(3);
+  await chip(page,"duration").click();
+  await expect(page.locator(".demo-widget-wrap")).toBeVisible();
+  await page.keyboard.press("Escape");
+  for (const kind of ["color","duration","document","scanner","photo","sketch","capture","expert","skills"])
+    await expect(chip(page,kind)).toBeVisible();
+  await expect(samples.getByRole("button",{name:"生成推广海报"})).toHaveCount(0);
+  await editor(page).fill("我的对比文案，时长15分钟。");
+  await samples.getByRole("button",{name:"编辑产品演示 PPT"}).click();
+  await expect(page.locator(".ld-paper-host .ld-paper")).toHaveAttribute("data-page","cover");
+  await page.reload();
+  await expect(samples.getByRole("button")).toHaveCount(2);
+  await full.click();
+  await expect(editor(page)).toHaveAttribute("data-value", "我的对比文案，时长15分钟。");
+  await page.route("**/api/workbuddy-demo/generate", route => route.fulfill({
+    contentType:"application/x-ndjson", body:'{"artifact":{"id":"test","kind":"document","title":"Demo","model":"mock","markdown":"Demo"}}\n{"done":true}\n',
+  }));
+  await page.locator(".demo-send").click();
+  await expect(personal.getByText(/我的对比文案/)).toBeVisible();
+  await full.click();
+  await expect(editor(page)).toHaveAttribute("data-value", text!);
+  await personal.getByText("保留我的个人草稿").click();
+  await expect(editor(page)).toHaveAttribute("data-value", "保留我的个人草稿");
+  await page.getByRole("button",{name:"搜索任务",exact:true}).click();
+  await page.getByLabel("搜索演示草稿").fill("简短的演讲报告");
+  await expect(samples.getByRole("button")).toHaveCount(1);
+  await expect(full).toBeVisible();
+  await page.getByRole("button",{name:"清理演示",exact:true}).click();
+  await page.getByRole("button",{name:"清理演示数据",exact:true}).click();
+  await expect(samples.getByRole("button")).toHaveCount(2);
+  await expect(personal.getByRole("button")).toHaveCount(1);
+  await expect(editor(page)).toHaveAttribute("data-value", "");
 });

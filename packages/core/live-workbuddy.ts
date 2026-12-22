@@ -3,7 +3,7 @@ import {extractEnglishParameters} from './live-workbuddy-english.js';
 export type LiveInputKind='color'|'duration'|'document'|'photo'|'sketch';
 export interface LiveParameter {id:string;kind:LiveInputKind;start:number;end:number;phrase:string;label:string;role:string;scope:string;value:string;manual:boolean;}
 export interface LiveMaterial {id:string;name:string;size:number;sha256:string;kind:'document'|'photo'|'sketch';preview?:string;scope?:string;}
-export const liveColors:Record<string,string>={'红色':'#C92A2A','深红':'#962D34','蓝色':'#356FE4','黑色':'#182431','白色':'#FFFFFF','灰色':'#D9DEDF','绿色':'#238359','黄色':'#E9BF38','橙色':'#DC762F','紫色':'#8053B7'};
+export const liveColors:Record<string,string>={'红色':'#C92A2A','深红':'#962D34','蓝色':'#356FE4','深蓝色':'#132A48','黑色':'#182431','白色':'#FFFFFF','灰色':'#D9DEDF','绿色':'#238359','黄色':'#E9BF38','橙色':'#DC762F','紫色':'#8053B7'};
 function minutes(value:string):number {if(/^\d+$/.test(value))return Number(value);const digits:Record<string,number>={'一':1,'二':2,'两':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'零':0};let total=0,current=0;for(const c of value){if(c==='百'||c==='十'){total+=(current||1)*(c==='百'?100:10);current=0;}else if(c in digits)current=digits[c];else return 0;}return total+current;}
 /** Fixed happy-path grammar. No network/model calls; source spans are authoritative. */
 export function extractLiveParameters(text:string):LiveParameter[]{
@@ -36,11 +36,22 @@ export function extractLiveParameters(text:string):LiveParameter[]{
  // the original string so display/source offsets never refer to normalized prose.
  const roles:Record<string,string>={主色:'主题色',主题:'主题色',主题测试:'主题色',文字:'字体',这题:'字体',子体:'字体',自提:'字体',佩景:'背景',背影:'背景',北景:'背景'};
  const aliases:Record<string,string>={红:'红色',蓝:'蓝色',黑:'黑色',白:'白色',灰:'灰色',绿:'绿色',黄:'黄色',橙:'橙色',紫:'紫色'};
- for(const m of text.matchAll(/(背景|佩景|背影|北景|主题测试|主题色|主色|主题|字体|这题|子体|自提|文字|标题|强调色)(?:的)?(?:颜色|色)?(?:吗|呢|啊|嗯|的话)?[\s。．，,：:]{0,6}(?:我想|我希望|希望)?(?:设置成|设置为|换成|改成|改为|设为|采用|使用|适用|选择|要用|是用|用|要|有|是|为)?[\s。．，,：:]{0,6}(#[0-9a-fA-F]{6}|高级灰|深红|红色?|蓝色?|黑色?|白色?|灰色?|绿色?|黄色?|橙色?|紫色?)(?=$|[\s，,。；;！!？?、的]|背景|佩景|背影|北景|字体|这题|子体|自提|文字|主题|主色|然后|还有|以及|需要|参考|再|并|我|加|讲)/g)){
+ // In "深蓝色背景，白色文字" the following noun owns the color.
+ const boundRoles=new Set<number>();
+ for(const m of text.matchAll(/(#[0-9a-fA-F]{6}|深蓝色|深红|红色|蓝色|黑色|白色|灰色|绿色|黄色|橙色|紫色)\s*的?(背景|文字|字体)(?=$|[，,。；;！!？?、\n]|和|与|以及|搭配|配上)/g)){
+  const start=m.index!,phrase=m[1],role=roles[m[2]]||m[2];
+  const before=text.slice(0,start).split(/[。；;\n]/).at(-1)||'';
+  if(/(?:不要|不用|别|取消|不需要|无需)[^，,]*$/.test(before)||/[浅淡深暗粉墨亮暖冷]$/.test(before))continue;
+  const scope=before.match(/(?:第[一二三四五六七八九十\d]+页|[\u4e00-\u9fff]{2,10}页)/)?.[0]||'全文';
+  boundRoles.add(start+m[0].length-m[2].length);
+  items.push({id:'',kind:'color',start,end:start+phrase.length,phrase,label:phrase,role,scope,value:liveColors[phrase]||phrase.toUpperCase(),manual:false});
+ }
+ for(const m of text.matchAll(/(背景|佩景|背影|北景|主题测试|主题色|主色|主题|字体|这题|子体|自提|文字|标题|强调色)(?:的)?(?:颜色|色)?(?:吗|呢|啊|嗯|的话)?[\s。．，,：:]{0,6}(?:我想|我希望|希望)?(?:设置成|设置为|换成|改成|改为|设为|采用|使用|适用|选择|要用|是用|用|要|有|是|为)?[\s。．，,：:]{0,6}(#[0-9a-fA-F]{6}|高级灰|深红|深蓝色|红色?|蓝色?|黑色?|白色?|灰色?|绿色?|黄色?|橙色?|紫色?)(?=$|[\s，,。；;！!？?、的]|背景|佩景|背影|北景|字体|这题|子体|自提|文字|主题|主色|然后|还有|以及|需要|参考|再|并|我|加|讲)/g)){
   const before=text.slice(Math.max(0,m.index!-30),m.index!).split(/[，,。；;\n]/).at(-1)||'';
   if(/(?:不要|不用|别|取消|不需要|无需)[^，,]*$/.test(before))continue;
   const prefix=text.slice(0,m.index!).split(/[。；;\n]/).at(-1)||'';
   const page=prefix.match(/(?:第[一二三四五六七八九十\d]+页|[\u4e00-\u9fff]{2,10}页)/)?.[0]||'全文';
+  if(boundRoles.has(m.index!)||items.some(p=>p.kind==="color"&&p.start===m.index!+m[0].lastIndexOf(m[2])))continue;
   const phrase=m[2],role=roles[m[1]]||m[1],start=m.index!+m[0].lastIndexOf(phrase),color=aliases[phrase]||phrase;
   items.push({id:'',kind:'color',start,end:start+phrase.length,phrase,label:color,role,scope:page,value:liveColors[color]||(/^#/.test(phrase)?phrase.toUpperCase():''),manual:false});
  }

@@ -22,7 +22,7 @@ export interface DemoMaterial extends TargetMaterial {
 export interface DemoCapture {
   id: string;
   kind: "scanner" | "screenshot" | "recording";
-  cameraMode?: "photo" | "scan";
+  cameraMode?: "photo" | "scan" | "video";
   name: string;
   blob: Blob;
   size: number;
@@ -44,6 +44,7 @@ export interface DemoRequest {
   artifacts?: DemoArtifact[];
 }
 export interface DemoDraft {
+  sample?: "styles" | "prompt" | "poster" | "slides";
   title?: string;
   controls?: DemoControlBinding[];
   dismissedControls?: string[];
@@ -60,6 +61,7 @@ export interface DemoState {
   version: 1;
   active: string;
   drafts: DemoDraft[];
+  archivedPosters?: DemoDraft[];
 }
 export const newDemoDraft = (): DemoDraft => ({
   id: crypto.randomUUID(),

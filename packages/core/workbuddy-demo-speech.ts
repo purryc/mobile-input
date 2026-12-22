@@ -11,6 +11,8 @@ export interface RecognitionEngine {
   continuous: boolean;
   interimResults: boolean;
   onstart: (() => void) | null;
+  onspeechstart?: (() => void) | null;
+  onspeechend?: (() => void) | null;
   onresult: ((event: RecognitionEvent) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
@@ -21,6 +23,8 @@ export interface RecognitionEngine {
 export type SpeechPhase = "idle" | "starting" | "listening" | "stopping";
 export interface SpeechSink {
   text: (text: string) => void;
+  speechStart?: () => void;
+  speechEnd?: () => void;
   finalized?: (text: string) => void;
   phase: (phase: SpeechPhase) => void;
   error: (message: string) => void;
@@ -84,6 +88,12 @@ export class BrowserDictation {
     const valid = () => token === this.token && this.engine === engine;
     engine.onstart = () => {
       if (valid()) this.sink.phase(this.wanted ? "listening" : "stopping");
+    };
+    if (this.sink.speechStart) engine.onspeechstart = () => {
+      if (valid() && this.wanted) this.sink.speechStart?.();
+    };
+    if (this.sink.speechEnd) engine.onspeechend = () => {
+      if (valid() && this.wanted) this.sink.speechEnd?.();
     };
     let delivered = 0;
     engine.onresult = (event) => {
@@ -170,6 +180,8 @@ export class BrowserDictation {
     this.engine = null;
     if (engine) {
       engine.onstart = null;
+      engine.onspeechstart = null;
+      engine.onspeechend = null;
       engine.onresult = null;
       engine.onerror = null;
       engine.onend = null;
@@ -200,6 +212,8 @@ export class BrowserDictation {
     this.engine = null;
     if (engine) {
       engine.onstart = null;
+      engine.onspeechstart = null;
+      engine.onspeechend = null;
       engine.onresult = null;
       engine.onerror = null;
       engine.onend = null;

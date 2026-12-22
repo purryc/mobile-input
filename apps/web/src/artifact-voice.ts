@@ -11,8 +11,9 @@ type Sink = {
   text: (text: string) => void;
   error: (message: string) => void;
   target: () => string | undefined;
+  speaking?: (active: boolean, target?: string) => void;
   bind?: (target?: string) => void;
-  preview: (text: string, target?: string) => void;
+  preview?: (text: string, target?: string) => void;
   commit: (text: string, target?: string) => void;
 };
 
@@ -32,6 +33,7 @@ export class ArtifactVoice {
   private submitted = 0;
   private target?: string;
   private bound = false;
+  private speaking = false;
   private quiet?: ReturnType<typeof setTimeout>;
   private generation = 0;
   private releasing = false;
@@ -45,6 +47,7 @@ export class ArtifactVoice {
         phase: (phase) => {
           sink.phase(phase);
           if (phase === "idle" && !this.releasing && this.mode !== "off") {
+            this.endSpeech();
             this.mode = "off";
             sink.mode("off");
             clearTimeout(this.quiet);
@@ -52,16 +55,19 @@ export class ArtifactVoice {
           }
         },
         error: sink.error,
+        // Opt in per editor. Opening the microphone and pressing Space are
+        // not speech events. Some engines only provide the first transcript.
+        speechStart: sink.speaking && (() => {
+          clearTimeout(this.quiet);
+          this.beginSpeech();
+        }),
+        speechEnd: sink.speaking && (() => this.schedule()),
         text: (text) => {
           this.text = text;
           const pending = text.slice(this.submitted);
-          if (pending.trim() && !this.bound) {
-            this.target = sink.target();
-            this.bound = true;
-            sink.bind?.(this.target);
-          }
+          if (pending.trim()) this.beginSpeech();
           sink.text(pending);
-          sink.preview(pending, this.target);
+          sink.preview?.(pending, this.target);
           this.schedule();
         },
         finalized: (text) => {
@@ -71,6 +77,23 @@ export class ArtifactVoice {
       },
       { keepListeningOnSilence: true },
     );
+  }
+  private beginSpeech() {
+    if (!this.bound) {
+      this.target = this.sink.target();
+      this.bound = true;
+      this.sink.bind?.(this.target);
+    }
+    if (!this.speaking) {
+      this.speaking = true;
+      this.sink.speaking?.(true, this.target);
+    }
+  }
+  private endSpeech() {
+    if (this.speaking) this.sink.speaking?.(false);
+    this.speaking = false;
+    this.bound = false;
+    this.target = undefined;
   }
   start(mode: Exclude<ArtifactVoiceMode, "off">, target?: string) {
     if (this.mode !== "off" || this.releasing) return;
@@ -95,6 +118,10 @@ export class ArtifactVoice {
     }, 800);
   }
   private flush() {
+    if (this.sink.speaking && !this.text.slice(this.submitted).trim()) {
+      this.endSpeech();
+      return;
+    }
     const text = this.finals.slice(this.submitted).trim();
     // Do not execute an older final prefix while an ASR revision is still pending.
     if (
@@ -105,8 +132,7 @@ export class ArtifactVoice {
       return;
     this.submitted = this.finals.length;
     this.sink.commit(text, this.target);
-    this.bound = false;
-    this.target = undefined;
+    this.endSpeech();
     this.sink.text(this.text.slice(this.submitted));
   }
   async release() {
@@ -116,6 +142,7 @@ export class ArtifactVoice {
     await this.engine.stop();
     if (generation === this.generation) {
       this.flush();
+      this.endSpeech();
       this.mode = "off";
       this.sink.mode("off");
       this.sink.text(this.text.slice(this.submitted));
@@ -129,6 +156,7 @@ export class ArtifactVoice {
     this.releasing = false;
     this.sink.mode("off");
     this.engine.cancel();
+    this.endSpeech();
     this.sink.text(this.text.slice(this.submitted));
   }
 }

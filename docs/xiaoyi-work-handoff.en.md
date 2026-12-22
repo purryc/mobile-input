@@ -1,5 +1,7 @@
 # Xiaoyi Work — Engineering Handoff
 
+> Historical snapshot. Current Live Edit branch · [Product brief](xiaoyi-work-prb.md) · [Feature specification and acceptance tests](xiaoyi-work-specification.md) · [Artifact targeting](xiaoyi-work-artifact-labels.md) · [PPT guide](xiaoyi-work-ppt-live.md)
+
 Release date: 2026-11-11. Current public app: https://xiaoyi-work.vercel.app.
 Repository: https://github.com/purryc/mobile-input/tree/codex/workbuddy-web-demo.
 The repository branch contains project history; the ZIP is the dependency-complete standalone Web subset. Do not merge or overwrite main as part of this handoff.

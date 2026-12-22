@@ -50,7 +50,7 @@ button:disabled {
 .demo-app .wb-history-item > button:first-child {
   flex: 1;
   opacity: 1;
-  padding: 5px 7px;
+  padding: 5px 8px;
 }
 .demo-app .wb-history-item > small {
   font-size: 10px;
@@ -494,7 +494,7 @@ button:disabled {
 .demo-app .xiaoyi-brand img { width: 27px; height: 27px; object-fit: contain; filter: drop-shadow(0 2px 6px rgb(98 102 223 / 18%)); }
 .demo-app .xiaoyi-brand b { font-size: 17px; letter-spacing: -.5px; color: #182033; }
 .demo-app .wb-brand-row > button { width: 26px; min-height: 30px; border-radius: 8px; transition: background 0.16s ease; }
-.demo-app .wb-sidebar nav > button { border-radius: 12px; min-height: 42px; padding: 10px 12px; transition: all 0.18s ease; }
+.demo-app .wb-sidebar nav > button { border-radius: 12px; min-height: 42px; padding: 10px 8px; transition: all 0.18s ease; }
 .demo-app .wb-sidebar nav > button.active {
   background: linear-gradient(135deg, rgb(255 255 255 / 86%), rgb(238 239 252 / 78%));
   color: #1f2438;
@@ -616,3 +616,174 @@ button:disabled {
 .demo-app .demo-material-thumb img,.demo-app .demo-material-thumb video {width:100%;height:57px;object-fit:cover;display:block;}
 .demo-app .demo-material-thumb > svg {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:white;fill:#2228;filter:drop-shadow(0 1px 3px #0008);}
 .demo-app :is(.demo-modal,.ic-demo-modal) section > video {max-width:100%;max-height:70vh;}
+
+/* Short screens keep the color actions reachable without moving the prompt. */
+.demo-widget-wrap .controls-panel-shell:has(.ic-agent-color-body),
+.demo-widget-wrap .controls-panel-shell .ic-live-wb-aux:has(.ic-agent-color-body) {
+  max-height: inherit;
+}
+.demo-widget-wrap .ic-agent-color-body { flex-shrink: 0; }
+.demo-widget-wrap .ic-agent-color-body .ic-widget-footer {
+  position: sticky;
+  bottom: -16px;
+  z-index: 1;
+  background: #f8fbff;
+  padding-block: 8px;
+  margin-inline: -16px;
+  width: calc(100% + 32px);
+  padding-inline: 16px;
+}
+
+/* Home prompt preference. The radio labels preview their own treatment. */
+.demo-settings section:has(.demo-prompt-style) {
+  background: #fff;
+  width: min(316px, calc(100vw - 48px));
+  max-height: calc(100dvh - 76px);
+  overflow: auto;
+}
+.demo-settings .demo-prompt-style {
+  border: 0;
+  padding: 0;
+  margin: 0 0 20px;
+  min-width: 0;
+}
+.demo-prompt-style legend { padding: 0; font-size: 14px; margin-bottom: 10px; }
+.demo-prompt-style > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  border-radius: 12px;
+  background: #f3f4f8;
+  padding: 4px;
+}
+.demo-settings .demo-prompt-style label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  height: 38px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.demo-settings .demo-prompt-style input {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.demo-prompt-style label:hover { background: #ffffff85; }
+.demo-prompt-style label:has(:checked) {
+  background: white;
+  box-shadow: inset 0 0 0 1px #b5baf6, 0 1px 4px #29285314;
+}
+.demo-prompt-style label:has(:focus-visible) { outline: 2px solid #5254d6; }
+.demo-prompt-style [value="chip"] + span {
+  padding: 2px 9px;
+  border: 1px solid #c6e1fa;
+  background: linear-gradient(135deg, white, #eaf6ff);
+  border-radius: 8px;
+  color: #152444;
+  font-weight: 500;
+}
+.demo-prompt-style [value="blue"] + span { color: #1264ce; }
+.demo-prompt-style [value="bold"] + span { font-weight: 700; }
+
+.demo-prompt-style [value="underline"] + span {
+  color: #000;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Show only the clickable value in the sentence. Agent chips keep their actions. */
+.wb-home[data-prompt-style="blue"] { --prompt-ink: #1264ce; --prompt-weight: 400; }
+.wb-home[data-prompt-style="bold"] { --prompt-ink: inherit; --prompt-weight: 700; }
+.wb-home[data-prompt-style="underline"] { --prompt-ink: #000; --prompt-decoration: underline; }
+.wb-home:is([data-prompt-style="blue"],[data-prompt-style="bold"],[data-prompt-style="underline"]) .wb-sentence-composer {
+  .ic-sentence-token-hit {
+    vertical-align: baseline;
+    align-items: center;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    margin-inline: 1px;
+  }
+  .ic-chip-surface:not([data-preparing]) {
+    /* This box anchors the floating panel in every display mode. */
+    height: 24px;
+    padding: 0;
+    align-items: center;
+    background: none;
+    border: 0;
+    backdrop-filter: none;
+    outline: none;
+    box-shadow: none;
+    transition: none;
+    font: inherit;
+    color: inherit;
+    .ic-optical-core { display: contents; }
+    .ic-optical-core::before,
+    .ic-optical-core > :not(button),
+    .ic-sentence-token-face > :not(.ic-demo-chip-label, .ic-chip-object-count) {
+      display: none;
+    }
+    .ic-sentence-token {
+      height: 24px;
+      gap: 2px;
+      padding: 0 1px;
+      border-radius: 4px;
+      color: var(--prompt-ink);
+      font: inherit;
+      font-weight: var(--prompt-weight, inherit);
+      line-height: 24px;
+      letter-spacing: inherit;
+      cursor: pointer;
+    }
+    .ic-demo-chip-label {
+      line-height: inherit;
+      max-width: min(16em, 100%);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-decoration-line: var(--prompt-decoration, none);
+      text-underline-offset: 3px;
+    }
+    .ic-sentence-token:is(:enabled:hover, :focus-visible, [aria-expanded="true"]) .ic-demo-chip-label {
+      text-decoration-line: underline;
+    }
+    .ic-sentence-token[aria-expanded="true"] { background: #eaf2ff; }
+    .ic-sentence-token:focus-visible { outline: 2px solid #477add; outline-offset: 1px; }
+    .ic-chip-object-count { color: inherit; font-weight: inherit; }
+  }
+  .ic-demo-chip-remove { display: none; }
+}
+
+.demo-app .wb-samples {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 18px;
+}
+.demo-app .wb-samples .wb-history-item > button:first-child {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  text-align: left;
+  line-height: 1.4;
+}
+.demo-app .wb-samples .wb-history-item > button span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.demo-app .wb-samples .wb-history-item:not(.active):hover {
+  background: rgba(54, 58, 83, 0.05);
+}
+
+/* A prefilled example needs room for panels without scrolling through the mascot. */
+.demo-app .wb-home[data-sample] {
+  padding-top: clamp(30px, 50dvh - 340px, 22dvh);
+}
+.demo-app .wb-home[data-sample] .xiaoyi-mascot {
+  display: none;
+}

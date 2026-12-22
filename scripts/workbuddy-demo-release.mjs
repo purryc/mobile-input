@@ -21,10 +21,13 @@ const roots = [
   "packages/core/live-deck.test.ts",
   "tests/workbuddy-live-deck.spec.ts",
   "docs/xiaoyi-work-ppt-live.md",
+  "docs/xiaoyi-work-prb.md",
+  "docs/xiaoyi-work-artifact-labels.md",
+  "packages/core/artifact-targets.test.ts",
+  "packages/core/artifact-result-edit.test.ts",
+  "packages/core/slide-sketch.test.ts",
   "packages/core/workbuddy-poster.test.ts",
-  "tests/workbuddy-poster.spec.ts",
-  "tests/workbuddy-poster-live.spec.ts", "tests/poster-voice.test.ts", "tests/poster-file-source.test.ts",
-  "tests/workbuddy-poster-steps.spec.ts", "tests/workbuddy-poster-sketch.spec.ts",
+  "tests/poster-voice.test.ts", "tests/poster-file-source.test.ts",
   "tests/fixtures/poster/product.jpg",
   "scripts/demo-input-controls.ts",
   "packages/core/workbuddy-demo-controls.test.ts",
@@ -148,9 +151,10 @@ await cp(
   resolve(root, "vercel.workbuddy-demo.json"),
   resolve(target, "vercel.json"),
 );
-await cp(
-  resolve(root, "docs/workbuddy-demo-README.en.md"),
+await writeFile(
   resolve(target, "README.md"),
+  (await readFile(resolve(root, "docs/workbuddy-demo-README.en.md"), "utf8"))
+    .replaceAll("](xiaoyi-work-", "](docs/xiaoyi-work-"),
 );
 await cp(resolve(root, "docs/xiaoyi-work-polish-design-qa.md"), resolve(target, "design-qa.md"));
 await writeFile(

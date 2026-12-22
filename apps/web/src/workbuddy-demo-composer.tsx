@@ -379,7 +379,7 @@ export function WorkbuddyDemoComposer({
                       "./input-controls/assets/xiaoyi-work/design-inline-sparkles.svg",
                   }),
                 ),
-              ].sort((a, b) => a.start - b.start),
+              ].filter(recommendations.inlineVisible).sort((a, b) => a.start - b.start),
               remove: removeControl,
               active: panel?.id || null,
               open: openParameter,

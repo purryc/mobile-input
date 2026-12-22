@@ -1,5 +1,5 @@
+import {useEffect, useState} from "react";
 import {PresentationEditor} from './presentation/PresentationEditor';
-import { PosterEditor } from "./poster/PosterEditor";
 import { X } from "lucide-react";
 import {
   WidgetProvider,
@@ -13,6 +13,7 @@ import {
   XiaoyiWorkShell,
   XiaoyiSidebar,
   XiaoyiSettings,
+  readPromptStyle,
   XiaoyiHome,
 } from "./workbuddy-demo-shell";
 import {
@@ -28,6 +29,8 @@ const editDemoText = (
 ) => parseDemoText(draft, text, true);
 export function WorkbuddyDemoApp() {
   const model = useWorkbuddyDemoController();
+  const [promptStyle, setPromptStyle] = useState(readPromptStyle);
+  const [view, setView] = useState<{latest:string; request?:string; file?:string}>();
   const {
     language,
     settingsOpen,
@@ -74,6 +77,7 @@ export function WorkbuddyDemoApp() {
     commit,
     update,
   } = model;
+  useEffect(()=>setView(undefined), [draft?.id, draft?.requests[0]?.id]);
   if (!draft || !state)
     return (
       <div className="demo-loading">
@@ -88,22 +92,26 @@ export function WorkbuddyDemoApp() {
   const composer = <WorkbuddyDemoComposer model={{ ...model, draft, state }} />;
   const latestRequest = draft.requests[0];
 
-  const artifact = latestRequest?.artifacts?.find((a) => a.poster || a.liveDeck);
+  const active = view && view.latest === latestRequest?.id ? view : undefined;
+  const owner = active ? draft.requests.find(r=>r.id===active.request) : latestRequest;
+  const artifact = owner?.artifacts?.find(a=>active ? a.id===active.file :
+    (a.liveDeck && (a.liveDeck.source !== "generated" || owner.status==="complete")));
   const liveDeck = artifact?.liveDeck;
-  const poster = artifact?.poster;
   const settings = (
-<XiaoyiSettings
-            settingsOpen={settingsOpen}
-            setSettingsOpen={setSettingsOpen}
-            language={language}
-            onLanguage={(value) => {
-              speech.current?.cancel();
-              speechBinding.current = null;
-              setUILanguage(value === "en" ? "en" : "zh-CN");
-            }}
-            showDebugControls={showDebugControls}
-            toggleDebugControls={toggleDebugControls}
-          />
+    <XiaoyiSettings
+      homeStyle={latestRequest ? undefined : promptStyle}
+      onStyle={setPromptStyle}
+      settingsOpen={settingsOpen}
+      setSettingsOpen={setSettingsOpen}
+      language={language}
+      onLanguage={(value) => {
+        speech.current?.cancel();
+        speechBinding.current = null;
+        setUILanguage(value === "en" ? "en" : "zh-CN");
+      }}
+      showDebugControls={showDebugControls}
+      toggleDebugControls={toggleDebugControls}
+    />
   );
 
   return (
@@ -112,7 +120,7 @@ export function WorkbuddyDemoApp() {
         collapsed={collapsed}
         sidebar={
           <XiaoyiSidebar
-            settings={poster || liveDeck ? settings : null}
+            settings={liveDeck ? settings : null}
             state={state}
             draft={draft}
             collapsed={collapsed}
@@ -134,7 +142,7 @@ export function WorkbuddyDemoApp() {
             }}
           />
         }
-        settings={poster || liveDeck ? null : settings}
+        settings={liveDeck ? null : settings}
         overlays={
           <>
             <input
@@ -221,7 +229,7 @@ export function WorkbuddyDemoApp() {
               >
                 <section className="demo-confirm">
                   <h2>{uiText("清理这份演示？")}</h2>
-                  <p>{uiText("将删除草稿、材料和编辑记录，保留「生成推广海报」入口并恢复初始海报。")}</p>
+                  <p>{uiText("将删除当前列表中的个人任务、材料和编辑记录，并重置两个示例。已隐藏的海报会保留。")}</p>
                   <div>
                     <button autoFocus disabled={clearing} onClick={() => setClearOpen(false)}>
                       {uiText("保留")}
@@ -241,32 +249,18 @@ export function WorkbuddyDemoApp() {
         }
       >
         {liveDeck && artifact ? (
-          <PresentationEditor key={artifact.id} deck={liveDeck} name={artifact.title} change={modify=>update(draft.id,d=>({...d,requests:d.requests.map(r=>r.id===latestRequest.id?{...r,artifacts:r.artifacts?.map(a=>a.id===artifact.id&&a.liveDeck?{...a,liveDeck:modify(a.liveDeck)}:a)}:r)}))}/>
-        ) : poster && artifact ? (
-          <PosterEditor
-            key={artifact.id}
-            poster={poster}
-                name={draft.title || artifact.title}
-            change={(modify) => update(draft.id, (d) => ({
-              ...d,
-              requests: d.requests.map((request) => request.id === latestRequest.id
-                ? {
-                    ...request,
-                    artifacts: request.artifacts?.map((item) =>
-                      item.id === artifact.id && item.poster
-                        ? { ...item, poster: modify(item.poster) }
-                        : item
-                    ),
-                  }
-                : request
-              ),
-            }))}
-          />
+          <PresentationEditor key={artifact.id} deck={liveDeck} name={artifact.title}
+            onResults={liveDeck.source==="generated" ? ()=>setView({latest:latestRequest.id}) : undefined}
+            change={modify=>update(draft.id,d=>({...d,requests:d.requests.map(r=>r.id===owner?.id?{
+              ...r,artifacts:r.artifacts?.map(a=>a.id===artifact.id&&a.liveDeck?{...a,liveDeck:modify(a.liveDeck)}:a)
+            }:r)}))}/>
         ) : latestRequest ? (
           <DemoTaskView
+            commandRef={model.artifactCommand}
             key={draft.id}
             draft={draft}
             composer={composer}
+            onOpenLive={(request,file)=>setView({latest:latestRequest.id,request,file})}
             onStop={(id) => stopGeneration(draft.id, id)}
             onRetry={(request) => retryGeneration(draft.id, request)}
             onArtifact={(request, artifact) =>
@@ -287,6 +281,8 @@ export function WorkbuddyDemoApp() {
           />
         ) : (
           <XiaoyiHome
+            sample={draft.sample}
+            promptStyle={promptStyle}
             key={draft.id}
             readyToFill={model.phase === "idle" && Boolean(draft.controls?.length || draft.parameters.length)}
             composer={composer}

@@ -20,16 +20,18 @@ type ScheduledEntry = {
 
 /**
  * Progressive per-candidate recommendation scheduler.
- * Inline parameters stabilize independently by trigger phrase. Agent capabilities
+ * Typed suggestions stabilize per phrase. Dictation settles per pause. Agent capabilities
  * wait for the whole dictation to end and the complete draft to settle.
  */
 export function useDemoRecommendations(
   draft: DemoDraft | undefined,
   update: (owner: string, change: (draft: DemoDraft) => DemoDraft) => void,
-  recording = false,
+  recording: boolean,
+  unsettled: {owner: string; text: string; start: number; end: number; settleAt: number} | null,
+  onSettled: () => void,
 ) {
-  const latest = useRef({draft, update, recording});
-  latest.current = {draft, update, recording};
+  const latest = useRef({draft, update, recording, onSettled, unsettled});
+  latest.current = {draft, update, recording, onSettled, unsettled};
   const scheduled = useRef<Map<string, ScheduledEntry>>(new Map());
   const scheduledOwner = useRef<string | undefined>(undefined);
   const generation = useRef(0);
@@ -92,6 +94,23 @@ export function useDemoRecommendations(
     setPending(null);
   }
 
+  // A repeated final callback or stopping the microphone doesn't restart the
+  // one-second window. Explicit and inferred inline tokens appear together.
+  useEffect(() => {
+    if (!unsettled) return;
+    const timer = setTimeout(() => {
+      const current = latest.current;
+      if (current.unsettled !== unsettled || !current.draft) return;
+      current.onSettled();
+      if (pausedOwner.current === unsettled.owner || suppressed.current === key || document.hidden) return;
+      const ids = pendingDemoRecommendations(current.draft)
+        .filter(c => !isAgentCapability(c.kind)).map(c => c.id);
+      if (ids.length) current.update(unsettled.owner, d =>
+        d.text === unsettled.text ? revealDemoRecommendations(d, ids) : d);
+    }, Math.max(0, unsettled.settleAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [unsettled, key]);
+
   useEffect(() => {
     if (suppressed.current && suppressed.current !== key) {
       suppressed.current = undefined;
@@ -115,7 +134,8 @@ export function useDemoRecommendations(
       return;
     }
 
-    const candidates = pendingDemoRecommendations(draft).filter(c => !recording || !isAgentCapability(c.kind));
+    const candidates = pendingDemoRecommendations(draft).filter(c =>
+      isAgentCapability(c.kind) ? !recording : !unsettled);
     const byIdentity = new Map(
       candidates.map(c => [recommendationIdentity(c), c]),
     );
@@ -220,7 +240,7 @@ export function useDemoRecommendations(
         revealTimer,
       });
     }
-  }, [key, signature, visibility, recording]);
+  }, [key, signature, visibility, recording, unsettled]);
 
   useEffect(() => {
     const hide = () => {
@@ -239,8 +259,11 @@ export function useDemoRecommendations(
   }, []);
 
   return {
+    inlineVisible: ({start, end}: {start: number; end: number}) =>
+      !unsettled || end <= unsettled.start || start > unsettled.end ||
+      (start === unsettled.end && end > start),
     loading:
-      draft && pending?.owner === draft.id ? pending.controls : [],
+      !unsettled && draft && pending?.owner === draft.id ? pending.controls : [],
     cancel,
     pause,
     resume,

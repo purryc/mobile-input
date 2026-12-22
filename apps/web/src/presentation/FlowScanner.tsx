@@ -3,10 +3,11 @@ import { AuxiliaryPanel, type CaptureMaterial } from "@mobile-input/controls";
 import { DemoScanner } from "../workbuddy-demo-scanner";
 import type { SlideBox, SlideValue } from "../../../../packages/core/live-deck";
 
-export function FlowScanner({ owner, bounds, onClose, onAdopt }: {
+export function FlowScanner({ owner, bounds, onClose, onAdopt, onReading }: {
   owner: string;
   bounds: SlideBox;
   onClose: () => void;
+  onReading: (reading: boolean) => void;
   onAdopt: (value: Partial<SlideValue>) => void;
 }) {
   const [pending, setPending] = useState<CaptureMaterial>();
@@ -38,6 +39,7 @@ export function FlowScanner({ owner, bounds, onClose, onAdopt }: {
     const controller = new AbortController();
     reader.current = controller;
     setReading(true);
+    onReading(true);
     const ticket = ++request.current;
     try {
       const bitmap = await createImageBitmap(item.blob);
@@ -76,7 +78,7 @@ export function FlowScanner({ owner, bounds, onClose, onAdopt }: {
       if (request.current === ticket) setError("图片无法读取，请重新拍摄或导入。");
     } finally {
       reader.current = undefined;
-      if (request.current === ticket) setReading(false);
+      if (request.current === ticket) {setReading(false);onReading(false);}
     }
   }
 

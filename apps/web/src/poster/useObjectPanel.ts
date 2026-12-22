@@ -1,5 +1,41 @@
 import { useState, useLayoutEffect, type RefObject } from "react";
-import type { PosterTarget } from "../../../../packages/core/workbuddy-poster";
+
+type Bounds = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+
+function placeBesideObject(area: DOMRect, box: Bounds, width: number, height: number, steps?: DOMRect) {
+  const gap = 8;
+  const x = (left: number) => Math.max(area.left + gap, Math.min(left, area.right - width - gap));
+  const y = (top: number) => Math.max(area.top + gap, Math.min(top, area.bottom - height - gap));
+  // Try both sides before moving vertically. Score the clamped rectangles,
+  // so a tight viewport can't push an otherwise valid position over the target.
+  const choices = [
+    { left: x(box.right + gap), top: y(box.top) },
+    { left: x(box.left - width - gap), top: y(box.top) },
+    { left: x(box.left), top: y(box.bottom + gap) },
+    { left: x(box.left), top: y(box.top - height - gap) },
+  ];
+  if (steps) choices.push({ left: x(box.right + gap), top: y(steps.bottom + gap) });
+  function overlap({left, top}: typeof choices[number], rect: Bounds) {
+    return Math.max(0, Math.min(left + width, rect.right + gap) - Math.max(left, rect.left - gap))
+      * Math.max(0, Math.min(top + height, rect.bottom + gap) - Math.max(top, rect.top - gap));
+  }
+  const best = choices.reduce((a, b) => {
+    const difference = overlap(a, box) - overlap(b, box);
+    if (difference !== 0) return difference > 0 ? b : a;
+    return steps && overlap(a, steps) > overlap(b, steps) ? b : a;
+  });
+  // In a narrow split view, keep the object visible and scroll the controls
+  // inside the larger vertical space instead of covering the object.
+  if (overlap(best, box) > 0) {
+    const above = box.top - area.top - 2 * gap;
+    const below = area.bottom - box.bottom - 2 * gap;
+    if (Math.max(above, below) >= 140) {
+      const top = below >= above ? box.bottom + gap : area.top + gap;
+      return { left: x(box.left), top, maxHeight: Math.max(above, below) };
+    }
+  }
+  return { ...best, maxHeight: area.bottom - gap - best.top };
+}
 
 // The panel and target share stage coordinates, including when the sidebar changes.
 export function useObjectPanel(
@@ -10,8 +46,13 @@ export function useObjectPanel(
   layoutKey?: string,
   fitPanel = false,
   centered = false,
+  pinAnchor = false,
+  historyAnchor?: HTMLButtonElement,
+  groupTargets?: string[],
 ) {
-  const [pos, setPos] = useState({
+  const [pos, setPos] = useState<{
+    left: number; top: number; width: number; maxHeight: number; compact?: boolean;
+  }>({
     left: 8,
     top: 8,
     maxHeight: 400,
@@ -26,10 +67,39 @@ export function useObjectPanel(
         host.querySelector(
           '[data-scene-id="' + target + '"],[data-target="' + target + '"]',
         ) ?? host;
+    const workspace = stage.closest(".ld-workspace");
+    const steps = workspace?.querySelector(".ld-steps");
+    // While dragging a size slider the layer itself moves. Anchor to its
+    // opening bounds relative to the slide so the slider stays under the pointer.
+    const members = groupTargets?.length ? Array.from(host.querySelectorAll<HTMLElement>("[data-slide-object]"))
+      .filter(node => groupTargets.some(key => key.endsWith("/" + node.dataset.slideObject))) : [];
+    const bounds = () => members.reduce<Bounds>((box,node) => {
+      const rect = node.getBoundingClientRect();
+      return {left:Math.min(box.left,rect.left), top:Math.min(box.top,rect.top),
+        right:Math.max(box.right,rect.right), bottom:Math.max(box.bottom,rect.bottom)};
+    },anchor.getBoundingClientRect());
+    const initial = bounds(), base = host.getBoundingClientRect();
     function layout() {
-      const box = anchor!.getBoundingClientRect(),
-        canvas = host!.getBoundingClientRect(),
-        area = stage.getBoundingClientRect();
+      if (historyAnchor) {
+        // Reopening a material from compact history replaces its value with
+        // the new waiting step. Keep the widget below that single visible row.
+        const origin = historyAnchor.isConnected ? historyAnchor :
+          workspace?.querySelector(".ld-steps[data-collapsed] .ld-step-line");
+        if (!origin) return;
+        const trigger = origin.getBoundingClientRect();
+        const width = Math.min(preferredWidth, window.innerWidth - 16);
+        const left = Math.max(8, Math.min(trigger.left + (trigger.width - width) / 2, window.innerWidth - width - 8));
+        const top = trigger.bottom + 8;
+        setPos({left, top, width, maxHeight: window.innerHeight - top - 8});
+        return;
+      }
+      const canvas = host!.getBoundingClientRect(), area = stage.getBoundingClientRect();
+      const box = pinAnchor && base.width && base.height ? {
+        left:canvas.left+(initial.left-base.left)*canvas.width/base.width,
+        right:canvas.left+(initial.right-base.left)*canvas.width/base.width,
+        top:canvas.top+(initial.top-base.top)*canvas.height/base.height,
+        bottom:canvas.top+(initial.bottom-base.top)*canvas.height/base.height,
+      } : bounds();
       const right = target === "background" ? canvas.right : box.right;
       const rightSpace = Math.floor(area.right - right - 16);
       const width = Math.min(
@@ -62,6 +132,14 @@ export function useObjectPanel(
           : popup!.scrollHeight || 240,
         floor - area.top - 12,
       );
+      if (fitPanel && target !== "background") {
+        const placement = placeBesideObject(area, box, width, height, steps?.getBoundingClientRect());
+        // Parameter panels repeat the name and value in their own controls.
+        // Drop the redundant chip before clipping the actual controls.
+        const compact = pinAnchor && height > placement.maxHeight;
+        setPos({ ...placement, width, compact });
+        return;
+      }
       const beside = right + width + 16 <= area.right;
       const left =
         target === "background"
@@ -94,6 +172,9 @@ export function useObjectPanel(
     observer.observe(popup);
     observer.observe(host);
     observer.observe(anchor!);
+    members.forEach(node => observer.observe(node));
+    if (historyAnchor) observer.observe(historyAnchor);
+    if (steps) observer.observe(steps);
     window.addEventListener("resize", layout);
     window.addEventListener("scroll", layout, true);
     return () => {
@@ -101,6 +182,6 @@ export function useObjectPanel(
       window.removeEventListener("resize", layout);
       window.removeEventListener("scroll", layout, true);
     };
-  }, [target, preferredWidth, layoutKey, paper, panel, fitPanel, centered]);
+  }, [target, preferredWidth, layoutKey, paper, panel, fitPanel, centered, pinAnchor, historyAnchor, groupTargets]);
   return pos;
 }

@@ -1,7 +1,143 @@
+# Xiaoyi Work · GitHub source and product documentation sync
+
+- User requested publishing the accumulated Xiaoyi Work changes, PRB and complete feature specification to purryc/mobile-input on codex/xiaoyi-poster-editor. This authorizes a normal push of the current branch only. Leave main and deployments unchanged.
+- Keep the Chinese product brief at docs/xiaoyi-work-prb.md, feature behavior and acceptance checks at docs/xiaoyi-work-specification.md, and implementation details in the PPT and artifact guides. Link them from README. Mark sample-only, service-dependent and future behavior explicitly.
+- Include the pinned controls dependency, runtime images and tests. Exclude unused preview archives, local credentials, recordings, walkthrough scripts, generated output and personal source documents. Verify the staged snapshot, run the standalone build and regressions, then compare the remote branch with the local commit.
+
+# Xiaoyi Work · shared HTML artifact targeting
+
+- Derive hover names and typed or transcribed object references from a single ordered registry in packages/core. Scope by artifact and slide or document, keep stable object IDs through edits and undo, and exclude thumbnails and hidden objects. Never guess an ambiguous or stale target.
+- Keep PPT and Markdown adapters separate from the reusable naming and lookup logic. Reserve spreadsheet and Web prototype adapters for later. Keep data local for deterministic commands and keep credentials out of client code. Verify core and browser editing, persistence and standalone build. No push or deployment.
+
+# Xiaoyi Work · slide-wide sketch and three-column sample
+
+- Drawing must leave the underlying slide at full brightness. Use ImageWidget with its project suggestions for the three pictures, preserving the active replacement column and single confirmation. No custom gallery tiles.
+- Explicit drawing requests open a full-slide transparent ink layer with a toolbar above the canvas and a marker at the speech-start point. Keep existing object controls collapsed otherwise. Scale ink as a group. Preserve other slides and existing edited P4 layouts.
+- In the demo, recognize the three-column sketch, align the three text rows below three picture slots, and let each grey slot's chip open the shared set of three preset product pictures. Allow individual local replacement, one confirmation, and separate undo for layout and pictures. Never present preset assets as AI retrieval. Keep changes local.
+- Keep canvas UI in apps/web/src/presentation, deck history in packages/core, and browser regression in tests/workbuddy-live-deck.spec.ts. Verify persistence, cancellation, selection, narrow layout and standalone build. The pre-change source snapshot is backup/xiaoyi-before-sketch-20261222-165117.
+
+# Xiaoyi Work · PPT image selection frames
+
+- On the PPT editing canvas, frame the image object's rectangular bounds for pointer hover, history preview, selection and active instructions. Use the same neutral and active states as text. Keep the artwork's SVG clipping separate from editor feedback. Leave thumbnails, playback and exports free of selection feedback.
+
+# Xiaoyi Work · PPT corrections and collapsed controls
+
+- For new canvas instructions, show collapsed chips first. Only an explicit click on a chip or a blue step value opens its control. Confirmed values return to a collapsed state. Text edits stay direct.
+- Revise an existing object parameter in its sentence across speech, typing and manual refinement, including explicit object names. Show only the latest color for legacy consecutive corrections without deleting the stored revisions. Preserve page, object, batch and undo boundaries. Verify the red to #B52626 case, reopen, cancellation, reload and undo locally.
+
+# Xiaoyi Work · PPT history hover parity
+
+- Use the canvas pointer hover appearance and component label for step previews, including cross-slide previews. Keep the command glow exclusive to active actions. History hover must preserve the current selection, widget and draft.
+
+# Xiaoyi Work · PPT Live input highlight
+
+- During continuous Live recording, put the single light-blue active ring on the canvas composer. Keep the Live button quiet with its listening label and waveform. Preserve keyboard focus feedback, the idle and push-to-talk states, and slide target feedback.
+
+# Xiaoyi Work · PPT main-canvas targeting
+
+- Thumbnails are read-only page navigation. Preview historical objects only in the large canvas, restore the active slide on leave and open the recorded slide for edits. New unqualified commands follow the active slide. Preserve explicit page targets, drafts and utterances already in progress. Verify P1 history while viewing P4, including Live, typed input and widget corrections locally.
+
+# Xiaoyi Work · PPT sentence history
+
+- Preview the exact slide target on history name hover without tooltips or selection changes. Group one request's adjustments to the same object into a readable sentence with individual blue controls. Refining an applied value updates its step in place. Preserve unrelated changes, persisted state, and undo/redo. Validate locally.
+
+# Xiaoyi Work · PPT grouped edits and action chips
+
+- Resolve named groups and manual multi-selection within one slide. Apply compatible changes together with one undo per action. Keep unrelated objects intact. Stack distinct same-object adjustment chips vertically and make the canvas composer edge clear while Live is on. Verify locally with the three subheadings example, widget switching, undo and speech simulation.
+
+# Xiaoyi Work · PPT target feedback and compact input
+
+- Keep hover and name-only targeting neutral gray. On pointed speech or a recognized action, light the target edge blue-violet, then retain gray selection after completion. In the compact canvas composer emphasize names inline only, adding a display-only name on speech onset for implicit targets. Keep raw transcript, input method behavior and chat independent. Match the send and Live surfaces and verify speech timing and targeting locally.
+
+# Xiaoyi Work · PPT disclosure and Live styling
+
+- Keep the steps chevron at the same right-hand position, pointing down to expand and up to collapse. Reuse the shared optical materials on the PPT Live switch. Keep its accessible states, transcript behavior, push-to-talk and separate chat controls intact. Respect reduced motion and verify locally.
+
+# Xiaoyi Work · Compact PPT step status
+
+- Collapse the history overlay to the latest step alone. Distinguish running work with a rotating indicator from waiting for user input, completion and undo. Keep blue values interactive and restore the five-row scrollable history on expansion. Verify transitions and slide stability locally.
+
+# Xiaoyi Work · PPT widget placement and header
+
+- Open history widgets directly below the clicked blue value without an extra chip. Keep canvas controls clear of their target, including left-side placement for right-hand objects. Preserve the slide title and actions in the header, with page navigation and count only below the slide. Verify history scrolling, chat toggles and responsive positioning locally.
+
+# Xiaoyi Work · PPT canvas and history overlay
+
+- Fit the full 16:9 slide to the available stage in both chat states. Keep modification history in a collapsible top-right overlay with a fixed heading and at most five visible rows. Scroll the list to new steps without shifting the slide. Preserve editing, step targeting and undo. Verify locally on desktop and narrow viewports.
+
+# Xiaoyi Work · Separate chat dictation and PPT Live
+
+- Supersedes the shared composer in split view. Keep Live, space-to-talk and targeted editing on the canvas. Give task chat its own editable draft, microphone toggle and explicit send action. Only one microphone session may run at a time. Stopping chat dictation never submits. Verify input isolation, task persistence, layout and existing edit behavior locally.
+
+# Xiaoyi Work · PPT split view
+
+- Open conversation as a full-height column from the top of the task, with one shared composer docked below messages. Keep the PPT header, slide navigation, canvas and steps together on its right. Preserve collapsed editing, draft, Live and current slide across toggles. Check sample and generated presentations locally.
+
+# Xiaoyi Work · PPT slide navigation
+
+- Show a simple one-based page number beside each 16:9 preview, with no caption below. Preserve accessible slide names and current-page state for sample and generated slides. Check desktop and narrow layouts locally.
+
+# Xiaoyi Work · PPT plain dictation
+
+- Remove the delete and parameter toolbar from the PPT composer. Keep Live and push-to-talk transcription as plain text with target feedback on the canvas. Preserve object binding, typed and spoken commands, and blue step values for reopening widgets. Verify locally.
+
+# Xiaoyi Work · PPT step targets
+
+- Emphasize only object names in modification steps. Preview the corresponding visible objects on row hover or keyboard focus, including waiting steps, without changing the selection, open widget or page. Verify locally.
+
+# Xiaoyi Work · PPT parameter editing
+
+- Pin the shared controls archive at 1.9.0-preview.3. Use shared widgetWidths and the canvas glass surface on slide object panels. Do not duplicate compact layout rules in the host. Use its seven parameter widgets for seeded and generated PPT slides. Route Live speech, pointed objects and editable blue history values through the same object-bound actions. Preserve existing task data, independent undo/redo and home behavior. Verify on the local Web demo. No push or deployment.
+
+# Xiaoyi Work · text-only task navigation
+
+- Supersedes the three-sample sidebar. Only show Prompt to Chip and the product slides sample. Keep legacy style-comparison drafts off the sidebar and out of search. Preserve home prompt appearance settings and user history. Align task names, including New Task, without task icons. Retain utility controls and the normal blank task flow. Validate locally without publishing.
+
+# Xiaoyi Work · PPT-only Live Edit and action history
+
+- This supersedes the four-sample and poster reset rules. Keep three samples. Hide legacy poster tasks by artifact type and preserve their stored data, including on demo reset. Remove the poster editor route and generation shortcut, retaining shared voice, media, style and asset dependencies for PPT and ordinary image results.
+- One independent action per row, with pending and completed states. Use inline blue text for adjustable values. Show undo or redo on hover and focus. Preserve grouped title edits, owner/version checks and five-slide scanning. Test local seeded and generated decks, legacy recovery and the standalone build. No automatic publish or deployment.
+
+# Xiaoyi Work · sidebar samples
+
+- In the existing Live Edit worktree, group four reusable samples above personal history. Keep the two-sentence streaming demo and the existing full presentation prompt as independent editable drafts with real inline controls. Reuse saved poster and five-slide tasks without losing edits. Keep ordinary New Task blank. Sending a sample creates a personal result and restores the prompt sample. Reset restores all four. Check search, persistence, isolation and navigation locally. No automatic push or deployment.
+
+# Work Web · streaming dictation
+
+- For all four inline styles, show speech as continuous source text until the transcript has stopped changing for 1 second. Preserve settled ranges, keep corrections literal until stable and keep Agent recommendations separate. Never add presentation line breaks to speech or strip manual newlines. Use the real composer timer for the four synchronized slide recordings. Check revisions, repeated final events, switching drafts and the exact pause boundary using simulated speech.
+
+# Home prompt widget appearance
+
+- The home settings gear controls four local presentation choices for inline controls in the home prompt text only. The Agent capability row always keeps its original expert, skill and connector chips. Chip is the fallback. Blue, bold and black underlined text show just the inline value with no close button, including suggested durations. Underlined text retains the surrounding typeface, size and weight. Preserve accessible triggers, values, source offsets and widget anchors. Keep dismiss actions on regular chips and Agent recommendations. Keep shared controls, result pages, Live Edit and saved task data independent of this preference. Verify switching, persistence and keyboard operation locally.
+
+# Component name editing across artifacts
+
+- Use one vocabulary for hover and explicit component commands, for typed and spoken input. Resolve repeated labels by visible ordinal or a matching bound target, never by an unrelated prior selection. Keep legacy semantic aliases, current-page scope, undo, Live and saved tasks intact.
+- Verify all displayed types for text, color, font, replacement and deletion as applicable. Explain unsupported operations without phantom edits. Test built-in and generated PPT, and use the same names on document and image results. Keep this iteration local.
+
+# Live Edit component commands
+
+- Resolve spoken and typed deletion by the displayed component name on the requested page, including saved decks. Visible footer notes, speaker notes and page numbers are separate targets. A missing or ambiguous component must never delete an unrelated selection. Keep deletion undoable and test simulated Live plus typed input locally.
+
+# Artifact hover labels
+
+- Anchor the tag to the hovered component's upper-left edge. Show the localized component name across artifact types (e.g. 主标题, 正文, 图片). Keep HTML tags, accessible names, voice labels, content and stable IDs separate. Preserve selection, editing, export and playback. Verify generated slides and document blocks locally.
+
+# Home prompt to Live Edit · generated HTML presentations
+
+- New presentations use the existing model service and validated WebDeck data. Render semantic HTML from known fields only. Preserve page order, text, notes, attachments and user styling. Use stable per-page object keys for mouse, voice and history.
+- Never run the five-slide sample migration on generated work. Preserve saved legacy artifacts and access to sibling results. Test browser generation, speech targeting, state recovery and standalone build locally. No publish or deployment.
+
 # Xiaoyi Work Live Edit source sync · 2026-12-17
 
 - Publish the current five-page PPT editor on codex/xiaoyi-poster-editor and package its standalone Web source for Drive TEMP. Leave main and deployments unchanged. Keep all recording utilities, voice tracks, mock capture feeds and media outputs out of the release. The short video belongs separately in Drive Demo.
 - Retain actual local scan recognition and editable five-page tasks. Include the editor tests, Swift service and handoff guide in the source package. Check the clean installation, build and uploaded file hashes.
+
+# Xiaoyi Work Live Edit · five-slide walkthrough
+
+- In the PPT capture step keep the preview, text and adoption buttons legible over dark slides, including the busy state.
+- Re-record the PPT Live walkthrough in a fresh browser context. Keep five pages throughout, ending on 05 / 05. Preserve all existing user data, earlier recordings and manual slides. Use original editor interactions and the shared scanner. Resolve confirmed single-row handwritten process samples via local recognition into vector nodes and arrows. Preserve the original scan on recognition failure.
+- Use artifacts/workbuddy-demo/poster/live-deck-five-* for recording scripts, audio and evidence. Deliver new 1440×1024 30fps narrated and clean MP4s and subtitles in the existing Demo folder. Document simulated transcription and camera input separately from actual recognition and rendering. No push or deployment.
 
 # Xiaoyi Work Live Edit · 2026-12-17
 

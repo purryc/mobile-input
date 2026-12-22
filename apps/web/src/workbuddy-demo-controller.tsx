@@ -1,3 +1,6 @@
+import type { ArtifactCommand } from "./workbuddy-demo-results";
+import type { DocumentBinding } from "../../../packages/core/artifact-result-edit";
+import { ensurePromptSamples } from "./workbuddy-demo-samples";
 import {ensureSavedPresentationTask} from './presentation/seed';
 import { useEffect, useRef, useState } from "react";
 import { uiText, useUILanguage } from "./i18n";
@@ -5,7 +8,6 @@ import { useDemoRecommendations } from "./workbuddy-demo-recommendations";
 import { useDemoPolish } from "./workbuddy-demo-polish";
 import { runDemoGeneration } from "./workbuddy-demo-api";
 import { loadDemo, saveDemo } from "./workbuddy-demo-storage";
-import {ensureSavedPosterTask} from './poster/savedPosterTask';
 import type { TextInputHandle } from "./text-input-handle";
 import {
   BrowserDictation,
@@ -76,6 +78,13 @@ export function useWorkbuddyDemoController() {
       // The switch still works for this session if storage is unavailable.
     }
   }
+  const artifactCommand = useRef<ArtifactCommand | null>(null);
+  const pendingTargets = useRef(new Map<string,DocumentBinding>());
+  function bindDocument(owner: string) {
+    if (pendingTargets.current.has(owner)) return;
+    const binding = artifactCommand.current?.capture();
+    if (binding) pendingTargets.current.set(owner,binding);
+  }
   const jobs = useRef(new Map<string, AbortController>());
   const [state, setState] = useState<DemoState | null>(null),
     latest = useRef<DemoState | null>(null);
@@ -115,6 +124,9 @@ export function useWorkbuddyDemoController() {
     end: number;
   } | null>(null);
   const speechWords = useRef("");
+  const [interim, setInterim] = useState<{
+    owner: string; text: string; start: number; end: number; settleAt: number;
+  } | null>(null);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const errorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
@@ -151,11 +163,13 @@ export function useWorkbuddyDemoController() {
     clearingRef.current = true;
     setClearing(true);
     try {
-      const fresh = ensureSavedPresentationTask(await ensureSavedPosterTask(newDemoState()));
+      const fresh = ensurePromptSamples(ensureSavedPresentationTask({ ...newDemoState(), archivedPosters: latest.current?.archivedPosters }));
       for (const controller of jobs.current.values()) controller.abort();
       jobs.current.clear();
       speechBinding.current = null;
       speech.current?.cancel();
+      setInterim(null);
+      pendingTargets.current.clear();
       commit(fresh);
       setPanel(null);
       setPreview(null);
@@ -165,7 +179,7 @@ export function useWorkbuddyDemoController() {
       setSearch("");
       setError("");
     } catch {
-      report("海报初始化失败，演示数据已保留，请重试。");
+      report("示例初始化失败，演示数据已保留，请重试。");
     } finally {
       clearingRef.current = false;
       setClearing(false);
@@ -174,10 +188,10 @@ export function useWorkbuddyDemoController() {
   useEffect(() => {
     let alive = true;
     void loadDemo()
-      .then(async (value) => {
-        let restored=value;
-        try { restored=ensureSavedPresentationTask(await ensureSavedPosterTask(value)); }
-        catch { if(alive)report("推广海报素材未能加载，请刷新后重试。"); }
+      .then((value) => {
+        const restored = ensurePromptSamples(ensureSavedPresentationTask(value));
+        if (!restored.drafts.some(d => d.id === restored.active))
+          restored.active = restored.drafts.find(d => d.sample === "slides")!.id;
         if (alive) {
           if(restored!==value)commit(restored);
           else {latest.current=value;setState(value);}
@@ -200,6 +214,7 @@ export function useWorkbuddyDemoController() {
           setPhase(next);
           const binding = speechBinding.current;
           if (next === "idle" && binding) {
+            if (!binding.base.trim() && !speechWords.current.trim()) pendingTargets.current.delete(binding.owner);
             const offset = binding.start + speechWords.current.length;
             requestAnimationFrame(() => {
               if (
@@ -211,19 +226,37 @@ export function useWorkbuddyDemoController() {
           }
         },
         error: report,
-        text: (words) => {
+        speechStart: () => {
+          const owner = speechBinding.current?.owner;
+          if (owner) bindDocument(owner);
+        },
+        text: (transcript) => {
+          // Recognition engines can separate chunks with line breaks. Only
+          // normalize dictated words, never line breaks in the user's draft.
+          const words = transcript.replace(/[ \t]*[\r\n]+[ \t]*/g, (gap, index) => {
+            const betweenLatinWords = /[a-z0-9]/i.test(transcript[index - 1] ?? "") &&
+              /[a-z0-9]/i.test(transcript[index + gap.length] ?? "");
+            return document.documentElement.lang.startsWith("en") || betweenLatinWords ? " " : "";
+          });
+          const previous = speechWords.current;
+          if (previous === words) return;
           speechWords.current = words;
           const binding = speechBinding.current;
           if (!binding) return;
+          if (words.trim()) bindDocument(binding.owner);
           const caret = binding.start + words.length;
-          update(binding.owner, (d) =>
-            editDemoText(
-              d,
-              binding.base.slice(0, binding.start) +
-                words +
-                binding.base.slice(binding.end),
-            ),
-          );
+          const text = binding.base.slice(0, binding.start) + words + binding.base.slice(binding.end);
+          // ASR is cumulative. Hold only the newly dictated or revised range,
+          // including earlier chunks that haven't reached the pause yet.
+          let common = 0;
+          while (common < words.length && previous[common] === words[common]) common++;
+          const start = binding.start + common;
+          const settleAt = Date.now() + 1000;
+          setInterim(pending => ({
+            owner: binding.owner, text, end: caret, settleAt,
+            start: pending?.owner === binding.owner ? Math.min(pending.start, start) : start,
+          }));
+          update(binding.owner, d => editDemoText(d, text));
           requestAnimationFrame(() => {
             if (
               speechBinding.current === binding &&
@@ -271,10 +304,14 @@ export function useWorkbuddyDemoController() {
     return () => clearTimeout(timer);
   }, [sent]);
   const draft = state?.drafts.find((d) => d.id === state.active);
+  const unsettled = interim && draft?.id === interim.owner && draft.text === interim.text
+    ? interim : null;
   const recommendations = useDemoRecommendations(
     draft,
     update,
     phase !== "idle",
+    unsettled,
+    () => setInterim(null),
   );
   const polish = useDemoPolish({
     draft,
@@ -501,6 +538,7 @@ export function useWorkbuddyDemoController() {
     speech.current?.start(language === "en" ? "en-US" : "zh-CN");
   }
   function switchDraft(id: string) {
+    setInterim(null);
     polish.cancel();
     speech.current?.cancel();
     speechBinding.current = null;
@@ -830,11 +868,10 @@ export function useWorkbuddyDemoController() {
     if (polish.pending) return;
     recommendations.pause();
     void afterSpeech(() => {
-      const current = latest.current?.drafts.find(
-        (d) => d.id === latest.current?.active,
-      );
+      const state = latest.current;
+      const current = state?.drafts.find(d => d.id === state.active);
       if (
-        !current ||
+        !state || !current ||
         busy ||
         drawing ||
         current.requests.some((r) => r.status === "running")
@@ -866,14 +903,31 @@ export function useWorkbuddyDemoController() {
         return;
       }
       recommendations.cancel(current);
+      setInterim(null);
+      const binding = pendingTargets.current.get(current.id);
+      if (binding && !artifactCommand.current && !current.materials.length && !current.captures?.length) {
+        report("请重新打开原文档后再发送");
+        recommendations.resume();
+        return;
+      }
+      pendingTargets.current.delete(current.id);
+      if (!current.materials.length && !current.captures?.length && artifactCommand.current?.submit(current.text, binding)) {
+        update(current.id, d=>({...d, text:"", controls:[], parameters:[]}));
+        recommendations.resume();
+        setPanel(null);
+        setError("");
+        return;
+      }
       const request: DemoRequest = {
         ...snapshotDemoRequest(current),
         status: "running",
         stage: "准备材料",
         artifacts: [],
       };
-      update(current.id, (d) => ({
-        ...d,
+      // The submitted draft keeps its ID and materials. Refill its sidebar slot separately.
+      const submitted: DemoDraft = {
+        ...current,
+        sample: undefined,
         text: "",
         parameters: [],
         controls: [],
@@ -881,8 +935,14 @@ export function useWorkbuddyDemoController() {
         captures: [],
         pendingPhotos: [],
         sketches: {},
-        requests: [request, ...d.requests],
-      }));
+        requests: [request, ...current.requests],
+      };
+      if (current.sample) {
+        const drafts = [submitted, ...state.drafts.filter(d => d.id !== current.id)];
+        commit(ensurePromptSamples({ ...state, drafts }));
+      } else {
+        update(current.id, () => submitted);
+      }
       generate(current.id, request);
       setSent(true);
       setPanel(null);
@@ -919,6 +979,9 @@ export function useWorkbuddyDemoController() {
     setPanel(null);
   }
   function editText(owner: string, text: string) {
+    if (text.trim()) bindDocument(owner);
+    else pendingTargets.current.delete(owner);
+    setInterim(null);
     update(owner, (d) => editDemoText(d, text));
     if (phaseRef.current !== "idle" && speechBinding.current?.owner === owner) {
       speechWords.current = "";
@@ -1003,6 +1066,7 @@ export function useWorkbuddyDemoController() {
     stopGeneration,
     retryGeneration,
     send,
+    artifactCommand,
     report,
     commit,
     update,

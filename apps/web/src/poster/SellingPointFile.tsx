@@ -2,8 +2,9 @@ import {useEffect, useRef, useState} from 'react';
 import {AuxiliaryPanel, DocumentWidget} from '@mobile-input/controls';
 import type {CaptionTarget, SourcedCaption} from '../../../../packages/core/poster-file-source';
 
-export function SellingPointFile({prompt, targets, close, adopted, status, includeDescriptions = false}: {
+export function SellingPointFile({prompt, targets, close, adopted, status, onReading, includeDescriptions = false}: {
   prompt: string; targets: CaptionTarget[]; includeDescriptions?: boolean; close:()=>void;
+  onReading?:(reading:boolean)=>void;
   adopted:(rows:SourcedCaption[],name:string)=>void; status:(text:string)=>void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
@@ -22,7 +23,7 @@ export function SellingPointFile({prompt, targets, close, adopted, status, inclu
   async function confirm() {
     if (job.current) return;
     if (!file) {setError('请先选择卖点文件。');return;}
-    const controller=new AbortController();job.current=controller;setBusy(true);setError('');status('正在读取卖点');
+    const controller=new AbortController();job.current=controller;setBusy(true);onReading?.(true);setError('');status('正在读取卖点');
     try {
       const bytes=new Uint8Array(await file.arrayBuffer());
       let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
@@ -36,7 +37,7 @@ export function SellingPointFile({prompt, targets, close, adopted, status, inclu
       if(!controller.signal.aborted)adopted(data.captions,file.name);
     } catch (err) {
       if(!controller.signal.aborted){setError(err instanceof Error ? err.message : '读取失败，请重试。');status('等待重试');}
-    } finally {if(!controller.signal.aborted){job.current=null;setBusy(false);}}
+    } finally {if(!controller.signal.aborted){job.current=null;setBusy(false);onReading?.(false);}}
   }
   return <AuxiliaryPanel title="卖点参考文件" busy={busy} onClose={close}>
     <div onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();close();}}}>

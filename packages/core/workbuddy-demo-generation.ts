@@ -1,3 +1,4 @@
+import { initialBlockIds } from "./markdown-selection.js";
 import {
   generateDeck,
   type DeckModelCall,
@@ -13,8 +14,8 @@ import type { LiveParameter } from "./live-workbuddy";
 
 export type DemoOutput =
   | { kind: "slides"; deck: WebDeck }
-  | { kind: "document"; markdown: string }
-  | { kind: "image"; mime: string; data: string };
+  | { kind: "document"; markdown: string; blockIds?: string[]; styles?: Record<number, import("./artifact-parts").ArtifactStyle> }
+  | { kind: "image"; mime: string; data: string; tint?: string; hidden?: boolean };
 export type DemoArtifact = DemoOutput & {
   id: string;
   title: string;
@@ -218,7 +219,7 @@ export async function generateDemo(
         )
           throw Error("文档内容不完整，请重试");
         send({
-          artifact: { ...common, kind: "document", markdown: result.markdown },
+          artifact: { ...common, kind: "document", markdown: result.markdown, blockIds: initialBlockIds(result.markdown) },
         });
       }
     }

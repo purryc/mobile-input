@@ -1,5 +1,7 @@
 # Xiaoyi Work development snapshot — 2026-12-02
 
+> Historical snapshot. Current Live Edit branch · [Product brief](xiaoyi-work-prb.md) · [Feature specification and acceptance tests](xiaoyi-work-specification.md) · [Artifact targeting](xiaoyi-work-artifact-labels.md) · [PPT guide](xiaoyi-work-ppt-live.md)
+
 Branch: `codex/xiaoyi-poster-editor`. This is a development source backup, not a main merge or production deployment.
 
 ## Included progress

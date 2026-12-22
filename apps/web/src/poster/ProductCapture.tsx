@@ -9,6 +9,7 @@ export function ProductCapture({
   onClose,
   onAdopt,
   onError,
+  onReading,
   focusOnOpen,
   currentProduct,
 }: {
@@ -16,6 +17,7 @@ export function ProductCapture({
   currentProduct?: string;
   onClose: () => void;
   onError: (message: string) => void;
+  onReading?: (reading: boolean) => void;
   onAdopt: (value: PosterSubject) => void;
 }) {
   const [browser, setBrowser] = useState(false);
@@ -43,6 +45,7 @@ export function ProductCapture({
     const signal = begin();
     setBrowser(false);
     setBusy("正在识别产品主体…");
+    onReading?.(true);
     try {
       const response = await fetch("/api/workbuddy-demo/poster-subjects", {
         method: "POST",
@@ -60,7 +63,10 @@ export function ProductCapture({
     } catch (e) {
       if (!signal.aborted) report((e as Error).message);
     } finally {
-      if (!signal.aborted) setBusy("");
+      if (!signal.aborted) {
+        setBusy("");
+        onReading?.(false);
+      }
     }
   }
   async function native() {

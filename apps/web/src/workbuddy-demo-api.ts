@@ -1,5 +1,4 @@
-import {isFoldPoster} from "../../../packages/core/workbuddy-poster";
-import {generatePoster} from "./poster/template";
+import {createGeneratedDeck} from "../../../packages/core/generated-deck";
 import type { DemoRequest } from "../../../packages/core/workbuddy-demo-state";
 import type {
   DemoGenerationEvent,
@@ -31,14 +30,6 @@ export async function runDemoGeneration(
   )
     throw Error("总材料超过 24 MB，请减少后重试");
   const original = request.originalText ?? request.text;
-  if (isFoldPoster(original)) {
-    onEvent({stage: "正在排版海报"});
-    const artifact = await generatePoster(original, signal);
-    signal.throwIfAborted();
-    onEvent({artifact});
-    onEvent({done:true});
-    return;
-  }
   const sources = await Promise.all(
     request.materials.map(async (m) => ({
       asset: {
@@ -99,6 +90,9 @@ export async function runDemoGeneration(
     signal.throwIfAborted();
     const event = JSON.parse(line) as DemoGenerationEvent;
     if ("error" in event) throw Error(event.error);
+    if ("artifact" in event && event.artifact.kind === "slides") {
+      event.artifact.liveDeck = createGeneratedDeck(event.artifact.deck, original, sources);
+    }
     if ("done" in event) done = true;
     onEvent(event);
   };

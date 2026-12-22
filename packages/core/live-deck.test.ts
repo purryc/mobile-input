@@ -2,12 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLiveDeck } from "../../apps/web/src/presentation/seed";
 import {
+  splitSlideActions, groupSlideChanges,
   appendBlankSlide,
   changeSlideObject,
   findOwner,
   titleOwners,
   resolveSlideIntent,
   slideValue,
+  slideComponentType, slideTargetName, slideTargetMention,
+  type LiveDeck,
   undoSlideObject,
   deckSteps,
 } from "./live-deck";
@@ -153,6 +156,32 @@ test("replacement copy containing action words is text; closing line has its own
     resolveSlideIntent("结束语改为谢谢大家", d, "closing/").key,
     "closing/subtitle",
   );
+});
+
+test("slide footer deletion resolves the visible component independently of page numbers and selection", () => {
+  const deck = createLiveDeck();
+  const target = "scenes/source-note";
+  for (const [prompt, fallback] of [
+    ["删除注释", "scenes/"],
+    ["把下方的注释删掉。", "scenes/product"],
+    ["删除第三页的注释", "cover/title"],
+    ["移除底部的资料注释", "scenes/page-number"],
+    ["删除脚注", "scenes/title"],
+    ["Delete the note", "scenes/"],
+  ]) {
+    const intent = resolveSlideIntent(prompt, deck, fallback);
+    assert.equal(intent.kind, "delete", prompt);
+    assert.equal(intent.key, target, prompt);
+    assert.equal(intent.explicitTarget, true);
+  }
+  assert.equal(resolveSlideIntent("删除页码", deck, target).key, "scenes/page-number");
+  assert.equal(resolveSlideIntent("删除注释", deck, "workflow/title").kind, "wait");
+  assert.equal(resolveSlideIntent("不要删除注释", deck, target).kind, "wait");
+  assert.equal(resolveSlideIntent("主标题改成删除注释", deck, target).kind, "text");
+  const deleted = changeSlideObject(deck, target, {hidden:true}, "删除注释", "delete");
+  assert.equal(resolveSlideIntent("删除注释", deleted, "scenes/product").kind, "wait");
+  assert.equal(resolveSlideIntent("删除图标", deck, "features/title").kind, "wait");
+  assert.equal(resolveSlideIntent("删除图标", deck, "features/icon2").key, "features/icon2");
 });
 
 test("dark template has meaningful editable regions and resolves their scoped names", () => {
@@ -316,4 +345,235 @@ test("workflow upgrade inserts the fifth slide once and keeps existing scans, dr
   assert.equal(slideValue(findOwner(next,key).object!).src, "old-scan");
   assert.equal(slideValue(findOwner(undoSlideObject(next,key,-1),key).object!).hidden,true);
   assert.equal(upgradeLiveDeck(next), next);
+});
+
+import { artifactPartNames } from "./artifact-parts";
+
+function checkVisibleComponents(deck: LiveDeck) {
+  for (const [i, page] of deck.pages.entries()) {
+    const objects = page.objects.filter(o => o.id !== "notes" && !slideValue(o).hidden);
+    for (const o of objects) {
+      const part = slideComponentType(o);
+      const peers = objects.filter(other => slideComponentType(other) === part);
+      const suffix = peers.length === 1 ? "" : " " + (peers.indexOf(o)+1);
+      const target = "第"+(i+1)+"页的"+artifactPartNames[part][0]+suffix;
+      const hasText = o.type === "text" || !!slideValue(o).flowNodes?.length;
+      const commands = [
+        ["删除"+target,"delete"],
+        ["把"+target+"改成蓝色","color"],
+        [target+"颜色改为#123456","color"],
+        [target+"改字体",""+(hasText ? "font":"wait")],
+        [target+"字体用微软雅黑",hasText ? "font":"wait"],
+        ["把"+target+"改为红色、宋体",hasText ? "style":"wait"],
+      ];
+      if (o.type === "text") commands.push([target+"改成新文案","text"]);
+      if (part === "icon") commands.push([target+"改成羽毛","icon"]);
+      if (part === "image") commands.push(["替换"+target,"capture"]);
+      if (part === "flow") commands.push(["替换"+target,"scan"]);
+      for (const [prompt, kind] of commands) {
+        const intent = resolveSlideIntent(prompt,deck,deck.pages[0].id+"/title");
+        assert.equal(intent.kind,kind,prompt);
+        if (kind === "wait") continue;
+        assert.equal(intent.key,page.id+"/"+o.id,prompt);
+        if (kind === "color") assert.equal(intent.value,prompt.includes("#")?"#123456":"#2878D4",prompt);
+        if (kind === "style") assert.deepEqual(intent.stylePatch,{color:"#C92A2A",fontFamily:"SimSun"},prompt);
+        if (prompt.endsWith("微软雅黑")) assert.equal(intent.stylePatch?.fontFamily,"Microsoft YaHei",prompt);
+      }
+      const english = "Delete the "+artifactPartNames[part][1]+suffix;
+      assert.equal(resolveSlideIntent(english,deck,page.id+"/").key,page.id+"/"+o.id,english);
+    }
+  }
+}
+test("every visible component name round-trips for single and repeated targets",()=>{
+  const d=changeSlideObject(createLiveDeck(),"workflow/flow",{hidden:false,flowNodes:["设计","交付"]},"扫描","scan");
+  checkVisibleComponents(d);
+  const resolve=(text:string)=>resolveSlideIntent(text,d,"features/title");
+  assert.equal(resolve("第二个小标题改成示例").key,"features/caption2");
+  assert.equal(resolve("删除小标题二").key,"features/caption2");
+  assert.equal(resolve("删除小标题").kind,"wait");
+  for (const prompt of ["删除所有小标题","删除第三个不存在的东西","删除主标题和副标题","删除注释的字体"])
+    assert.equal(resolve(prompt).kind,"wait",prompt);
+  assert.equal(resolve("把小标题二删了").key,"features/caption2");
+  assert.equal(resolve("修改小标题2为新内容").value,"新内容");
+  assert.equal(resolve("把小标题1改成深蓝色的").kind,"color");
+  assert.equal(resolve("小标题4改成蓝色").kind,"wait");
+  assert.equal(resolve("第一页第二个数据改成12寸").key,"cover/stat2");
+  assert.equal(resolve("主标题改成『红色』").kind,"text");
+  assert.equal(resolve("小标题 3 改成黑体").kind,"font");
+  assert.equal(resolve("不要改注释颜色").kind,"wait");
+  assert.equal(resolve("把小标题2改成删除主标题").kind,"text");
+  const deleted=changeSlideObject(d,"features/caption1",{hidden:true},"删除小标题1","delete");
+  assert.equal(resolveSlideIntent("删除小标题1",deleted,"features/title").key,"features/caption2");
+});
+import {createGeneratedDeck} from "./generated-deck";
+import {upgradeLiveDeck} from "../../apps/web/src/presentation/seed";
+import {extractLiveParameters} from "./live-workbuddy";
+import type {WebDeck} from "./web-deck";
+test("Generated HTML has its own stable page/object identities, not the sample migration",()=>{
+  const ids=[crypto.randomUUID(),crypto.randomUUID()];
+  const raw:WebDeck={schemaVersion:1,id:crypto.randomUUID(),title:"出行",input:{text:"做 PPT",parameters:[]},
+    assets:ids.map(id=>({id,kind:"photo",name:"图片.png",mime:"image/png",size:10,scope:"全文"})),
+    model:"fixture",layoutNotes:"",pages:[1,2].map(i=>({id:String(i),title:"标题"+i,subtitle:"副标题",label:"章节"+i,
+      notes:"讲稿"+i,body:"- 车况\n- 路线\n- 灯光",photoIds:ids,layout:"stack",imageFit:"contain",
+      background:"#132A48",textColor:"#FFFFFF",primary:"#77CCEE"}))};
+  const live=createGeneratedDeck(raw,"做 PPT",raw.assets.map((asset,i)=>({asset,base64:"img"+i})));
+  checkVisibleComponents(live);
+  assert.equal(upgradeLiveDeck(live),live);
+  assert.equal(live.pages.length,2);
+  const resolve=(s:string,key="slide-1/title")=>resolveSlideIntent(s,live,key);
+  assert.equal(resolve("第二页第二条改成确认路线").key,"slide-2/body-2");
+  assert.equal(resolve("第二页第四条改成内容").kind,"wait");
+  assert.equal(resolve("把「灯光」改为照明").key,"slide-1/body-3");
+  assert.equal(resolve("把灯光改为照明").key,"slide-1/body-3");
+  assert.equal(resolve("切到第二页").kind,"navigate");
+  assert.equal(resolve("章节名改为标题").key,"slide-1/label");
+  assert.equal(resolve("这个图错了，我截图给你","slide-2/product-2").key,"slide-2/product-2");
+  assert.equal(resolve("第二张图换掉").key,"slide-1/product-2");
+  assert.equal(resolve("把第二页副标题改为晴天").key,"slide-2/subtitle");
+  assert.equal(resolve("改成文字","slide-2/body-2").key,"slide-2/body-2");
+  assert.equal(resolve("把第二页正文改为文字").kind,"wait");
+  assert.deepEqual(resolve("所有页主标题改为红色").ownerKeys,["slide-1/title","slide-2/title"]);
+  assert.equal(slideValue(findOwner(live,"slide-2/product-2").object!).src,"data:image/png;base64,img1");
+  assert.equal(slideValue(findOwner(live,"slide-2/notes").object!).text,"讲稿2");
+  assert.equal(resolve("删除注释","slide-1/notes").kind,"wait");
+  assert.equal(resolve("删除讲稿").key,"slide-1/notes");
+  assert.equal(resolve("第二页讲稿改为第二部分").key,"slide-2/notes");
+  assert.throws(()=>createGeneratedDeck(raw,"做 PPT",[]),/图片/);
+});
+test("Color before noun takes precedence over cross-clause ASR punctuation",()=>{
+  assert.deepEqual(extractLiveParameters("做一份 PPT。深蓝色背景，白色文字。").map(p=>[p.role,p.value]),
+    [["背景","#132A48"],["字体","#FFFFFF"]]);
+});
+
+test("separate committed actions, keeping quoted copy, batch styles and file scope intact", () => {
+  assert.deepEqual(splitSlideActions("标题改成红色，产品图换成我的截图"),
+    ["标题改成红色", "产品图换成我的截图"]);
+  assert.deepEqual(splitSlideActions("把标题改成红色，然后把产品图换掉，我截图给你"),
+    ["把标题改成红色", "把产品图换掉，我截图给你"]);
+  assert.deepEqual(splitSlideActions("标题改成「新产品，删除注释」。然后删除页码"),
+    ["标题改成「新产品，删除注释」", "删除页码"]);
+  for (const text of ["三个卖点参考本地文件，说明也一起更新", "根据资料更新三条卖点，同时更新说明",
+    "所有页主标题改成红色、微软雅黑", "流程图改成需求、原型、验证", "不要改标题，删除注释"]) {
+    assert.deepEqual(splitSlideActions(text), [text]);
+  }
+});
+
+test("one layout groups changed layers only, and history orders by recognition time", () => {
+  const original = createLiveDeck();
+  const value = (key:string) => slideValue(findOwner(original,key).object!);
+  const keys = ["cover/title", "cover/subtitle"];
+  const modified = keys.reduce((deck, key) => changeSlideObject(deck, key, {
+    box: {...value(key).box, x:10}
+  }, "更新布局", "layout"),original);
+  const grouped = groupSlideChanges(original,modified,"cover",{id:"layout",at:5},"layout");
+  assert.deepEqual(deckSteps(grouped).map(s => s.entry.batch?.keys), [keys]);
+  const next = changeSlideObject(grouped, "cover/product", {hidden:true}, "删除图片", "delete",0,{id:"image",at:2});
+  assert.deepEqual(deckSteps(next).map(s => s.entry.kind), ["delete","layout"]);
+  const undone = undoSlideObject(next,keys[1],-1);
+  for (const key of keys) assert.deepEqual(slideValue(findOwner(undone,key).object!),value(key));
+  assert.equal(slideValue(findOwner(undone,"cover/product").object!).hidden,true);
+  const redone = undoSlideObject(undone,keys[0],1);
+  for (const key of keys) assert.equal(slideValue(findOwner(redone,key).object!).box.x,10);
+});
+
+test("slide parameters distinguish values from component ordinals, literal copy and unrelated layers", () => {
+  const deck = createLiveDeck();
+  for (const [input, owner, kind, value] of [
+    ["主标题字号改成四十八", "cover/title","font-size",48],
+    ["副标题字间距改为4px","cover/subtitle","spacing",4],
+    ["第二页图标2线宽改为2.5","features/icon2","stroke-width",2.5],
+    ["第三页图片的圆角改为32","scenes/product","corner-radius",32],
+    ["把这个旋转负十五度","cover/product","angle",345],
+    ["把这个透明度调到百分之六十","cover/product","opacity",60],
+    ["调整图片尺寸","cover/product","size",undefined],
+    ["图片尺寸改成400乘以300","cover/product","size",{width:400,height:300,locked:false}],
+    ["图片宽度改成500","cover/product","size",{width:500,height:317,locked:true}],
+  ] as const) {
+    const intent = resolveSlideIntent(input,deck,"cover/product");
+    assert.equal(intent.kind,kind,input);
+    assert.equal(intent.key,owner,input);
+    assert.deepEqual(intent.parameter,value,input);
+  }
+  for (const input of ["不要修改主标题字号","图片字号改成30","主标题圆角改成5","第二页图标的线宽改成2"])
+    assert.equal(resolveSlideIntent(input,deck,"cover/product").kind,"wait",input);
+  assert.equal(resolveSlideIntent("标题改成『尺寸和角度』",deck,"cover/title").value,"尺寸和角度");
+  assert.deepEqual(splitSlideActions("标题字号48，间距4，图片圆角改成20"),["标题字号48","间距4","图片圆角改成20"]);
+});
+
+test("spoken names locate visible slide components without changing them", () => {
+  const deck = createLiveDeck();
+  const key = "features/caption1";
+  const {page, object} = findOwner(deck, key);
+  assert.equal(slideTargetName(page!, object!), "小标题 1");
+  for (const name of ["小标题 1", "小标题一", "第一个小标题", "第一行卖点"]) {
+    const intent = resolveSlideIntent("把" + name, deck, "features/icon2");
+    assert.equal(intent.kind, "locate", name);
+    assert.equal(intent.key, key);
+    assert.equal(slideTargetMention("把" + name + "改成红色", page!, object!), name);
+  }
+  assert.equal(resolveSlideIntent("图标 2", deck, key).kind, "locate");
+  assert.equal(resolveSlideIntent("图标 2 换成羽毛", deck, key).kind, "icon");
+  assert.equal(resolveSlideIntent("改成红色", deck, key).key, key);
+  assert.equal(resolveSlideIntent("再大一点。", deck, key).parameter, object!.size + 2);
+  assert.equal(slideTargetMention("改成小标题 1", page!, object!), undefined);
+  const removed = changeSlideObject(deck,key,{hidden:true},"删除","delete");
+  const next = findOwner(removed, "features/caption2");
+  assert.equal(slideTargetName(next.page!, next.object!), "小标题 1");
+  assert.equal(deckSteps(deck).length,0);
+});
+
+test("grouped headings use each visible object's own size and protect literal copy", () => {
+  let deck = createLiveDeck();
+  deck = changeSlideObject(deck,"features/caption2",{"font-size":42},"字号42","font-size");
+  const intent = resolveSlideIntent("把中间三个小标题字变小一点",deck,"features/");
+  assert.equal(intent.kind,"font-size");
+  assert.deepEqual(intent.parameters,{"features/caption1":32,"features/caption2":40,"features/caption3":32});
+  for (const prompt of ["第二页三个小标题变小一点","第二页所有小标题字号调小一点","第二页这三个小标题的字小一点"]) {
+    assert.deepEqual(resolveSlideIntent(prompt,deck,"cover/").parameters,intent.parameters,prompt);
+  }
+  const single = resolveSlideIntent("第二个小标题变小一点",deck,"features/caption1",intent.group);
+  assert.equal(single.key,"features/caption2");
+  assert.equal(single.parameter,40);
+  assert.equal(single.group,undefined);
+  assert.equal(resolveSlideIntent("主标题改成「三个小标题」",deck,"features/").kind,"text");
+  assert.equal(resolveSlideIntent("不要改三个小标题",deck,"features/").kind,"wait");
+  assert.equal(resolveSlideIntent("把三个小标题改成红色",deck,"cover/").kind,"wait");
+  const hidden = changeSlideObject(deck,"features/caption3",{hidden:true},"删除","delete");
+  assert.equal(resolveSlideIntent("三个小标题改成红色",hidden,"features/").kind,"wait");
+  assert.equal(resolveSlideIntent("所有小标题改成红色",hidden,"features/").group?.keys.length,2);
+});
+
+test("one object's sentence is corrected without losing later independent edits",()=>{
+  const original = createLiveDeck(), key="cover/title";
+  const action = {id:"sentence", at:1};
+  const read = (d:LiveDeck)=>slideValue(findOwner(d,key).object!);
+  let deck = changeSlideObject(original,key,{color:"#AA0000"},"改红","color",0,action);
+  deck = changeSlideObject(deck,key,{angle:15},"旋转15度","angle",1,action);
+  deck = changeSlideObject(deck,key,{"font-size":66},"放大","font-size",2,action);
+  assert.equal(deckSteps(deck).length,1);
+  assert.deepEqual(read(undoSlideObject(deck,key,-1)),read(original));
+  deck = changeSlideObject(deck,key,{spacing:4},"字距4","spacing",3,{id:"later",at:2});
+  deck = changeSlideObject(deck,key,{color:"#B52626"},"修正","color",4,action);
+  assert.equal(deckSteps(deck).length,2);
+  assert.equal(read(deck).color,"#B52626");
+  assert.equal(read(deck).spacing,4);
+  const first = undoSlideObject(deck,key,-1);
+  assert.equal(read(first).color,"#B52626");
+  assert.equal(read(first).spacing,undefined);
+  assert.deepEqual(read(undoSlideObject(first,key,-1)),read(original));
+  assert.equal(changeSlideObject(deck,key,{color:"#FFFFFF"},"迟到","color",3,action),deck);
+});
+
+test("legacy color refinements display and undo together without rewriting stored snapshots",()=>{
+  const key="cover/title";
+  const seed=createLiveDeck();
+  const title=(d:LiveDeck)=>findOwner(d,key).object!;
+  let deck=changeSlideObject(seed,key,{color:"#C92A2A"},"主标题改为红色","color");
+  deck=changeSlideObject(deck,key,{color:"#B52626"},"调整主标题颜色","color");
+  assert.equal(title(deck).entries.length,3);
+  assert.deepEqual(deckSteps(deck).map(s=>s.entry.value.color),["#B52626"]);
+  const undone=undoSlideObject(deck,key,-1);
+  assert.deepEqual(slideValue(title(undone)),slideValue(title(seed)));
+  assert.equal(deckSteps(undone)[0].redo,true);
+  assert.deepEqual(slideValue(title(undoSlideObject(undone,key,1))),slideValue(title(deck)));
 });

@@ -1,5 +1,5 @@
 import { Pencil } from "lucide-react";
-import { InlineChip } from "@mobile-input/controls";
+import { InlineChip, widgetWidths } from "@mobile-input/controls";
 import {
   useId,
   useLayoutEffect,
@@ -7,18 +7,20 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { PosterTarget } from "../../../../packages/core/workbuddy-poster";
 import { useObjectPanel } from "./useObjectPanel";
 
 // Anchor the pair to the poster. Normal column flow keeps the panel exactly
 // eight pixels below its real trigger even when text wraps or the stage moves.
 export function ObjectWidget({
   target,
+  groupTargets,
   status,
   paper,
-  width = 320,
+  width,
   fitPanel = false,
+  pinAnchor = false,
   centered = false,
+  historyAnchor,
   label,
   kind = "document",
   value,
@@ -31,11 +33,14 @@ export function ObjectWidget({
   triggerMode = "chip",
 }: {
   target: string;
+  groupTargets?: string[];
   status?: string;
   paper: RefObject<HTMLDivElement | null>;
   width?: number;
   fitPanel?: boolean;
+  pinAnchor?: boolean;
   centered?: boolean;
+  historyAnchor?: HTMLButtonElement;
   label: string;
   kind?: string;
   value?: string;
@@ -61,14 +66,20 @@ export function ObjectWidget({
     }
     focusWasInside.current = false;
   }, [open]);
-  const pos = useObjectPanel(
+  const defaultWidth = Object.prototype.hasOwnProperty.call(widgetWidths, kind)
+    ? widgetWidths[kind as keyof typeof widgetWidths]
+    : widgetWidths.document;
+  const { compact, ...pos } = useObjectPanel(
     target,
     paper,
     root,
-    width,
-    String(open),
+    width ?? defaultWidth,
+    hidden ? "hidden" : String(open),
     fitPanel,
     centered,
+    pinAnchor,
+    historyAnchor,
+    groupTargets,
   );
   return (
     <div
@@ -78,9 +89,10 @@ export function ObjectWidget({
       onPointerLeave={() => onHover?.(false)}
       data-owner={target}
       data-open={open}
+      data-compact={compact || undefined}
       style={{ ...pos, transform: centered ? "translateY(-50%)" : undefined, visibility: hidden ? "hidden" : undefined }}
     >
-      <div className="pe-object-chip-row">
+      {!historyAnchor && <div className="pe-object-chip-row">
         {triggerMode !== "none" && (
           <span
             ref={trigger}
@@ -117,10 +129,11 @@ export function ObjectWidget({
           </span>
         )}
         {actions}
-      </div>
+      </div>}
       {open && (
         <div
           className="pe-widget-body"
+          data-controls-surface="canvas"
           id={id}
           onFocusCapture={() => {
             focusWasInside.current = true;

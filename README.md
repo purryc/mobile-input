@@ -1,5 +1,11 @@
 # Input Agent 双设备原型
 
+## 小艺 Work · 生成式输入与 Live Edit
+
+[产品需求简报 PRB](docs/xiaoyi-work-prb.md) · [完整功能规格与验收](docs/xiaoyi-work-specification.md) · [HTML 对象定位](docs/xiaoyi-work-artifact-labels.md) · [PPT 示例与台词](docs/xiaoyi-work-ppt-live.md)
+
+在 `codex/xiaoyi-poster-editor` 分支运行 `npm ci`，再运行 `npm run dev:workbuddy-demo -- --host 127.0.0.1 --port 5209 --strictPort`。打开[本地首页](http://127.0.0.1:5209/)，从「新任务 · Prompt 转 Chip」体验输入控件，或选择「编辑产品演示 PPT」试用五页画布。真实生成需要服务端 Gemini 配置。
+
 [控件库、小艺 Work 与 Mobile Input 的更新入口、版本升级和回退](docs/shared-controls-maintenance.md)
 
 

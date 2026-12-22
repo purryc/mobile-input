@@ -38,45 +38,53 @@ export async function loadDemo(): Promise<DemoState> {
       .objectStore("state")
       .get("current");
     request.onsuccess = () => {
-      const value = request.result;
+      const value: DemoState | undefined = request.result;
       if (value && value.version !== 1) {
         reject(Error("演示存储版本不兼容"));
         return;
       }
-      resolve(
-        value
-          ? {
-              ...value,
-              drafts: value.drafts.map(
-                (draft: DemoState["drafts"][number]) => {
-                  const restored = editDemoText(
-                    draft.controls === undefined
-                      ? {
-                          ...draft,
-                          controls: [],
-                          dismissedControls: recommendControls(draft.text)
-                            .filter((c) => c.origin === "recommended")
-                            .map(dismissalKey),
-                        }
-                      : draft,
-                    draft.text,
-                    true,
-                  );
-                  return {...restored, controls: restored.controls?.map(c => ({...c, seen:true})),
-                  requests: draft.requests.map((request) =>
-                    request.status === "running"
-                      ? {
-                          ...request,
-                          status: "stopped" as const,
-                          error: "页面已重新打开，上次生成已中断。可以重试。",
-                        }
-                      : request,
-                  ),
-                };},
-              ),
-            }
-          : newDemoState(),
-      );
+      if (!value) {
+        resolve(newDemoState());
+        return;
+      }
+      // Archive the untouched record (including Blobs) before normalizing
+      // editable drafts. A mixed task may still contain a usable deck.
+      const archivedPosters = [...(value.archivedPosters ?? [])];
+      const drafts: DemoState["drafts"] = [];
+      for (const original of value.drafts) {
+        let draft = original;
+        if (draft.sample === "poster" || draft.requests.some(r => r.artifacts?.some(a => a.poster))) {
+          archivedPosters.push(original);
+          const requests = draft.requests.flatMap(request => {
+            if (!request.artifacts?.some(a => a.poster)) return [request];
+            const artifacts = request.artifacts.filter(a => !a.poster);
+            return artifacts.length ? [{ ...request, artifacts }] : [];
+          });
+          if (!requests.some(r => r.artifacts?.length)) continue;
+          draft = { ...original, sample: original.sample === "poster" ? undefined : original.sample, requests };
+        }
+        const restored = editDemoText(
+          draft.controls === undefined ? {
+            ...draft,
+            controls: [],
+            dismissedControls: recommendControls(draft.text)
+              .filter(c => c.origin === "recommended")
+              .map(dismissalKey),
+          } : draft,
+          draft.text, true,
+        );
+        drafts.push({
+          ...restored,
+          controls: restored.controls?.map(c => ({ ...c, seen: true })),
+          requests: draft.requests.map(request =>
+            request.status === "running" ? {
+              ...request,
+              status: "stopped" as const,
+              error: "页面已重新打开，上次生成已中断。可以重试。",
+            } : request),
+        });
+      }
+      resolve({ ...value, archivedPosters, drafts });
     };
     request.onerror = () => reject(request.error);
   });

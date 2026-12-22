@@ -31,7 +31,7 @@ function feature(i:number,caption:string,description:string,proof:string,icon:st
     text(`evidence${i}`,"detail",`第${i}条卖点依据`,proof,rect(x,578,310,30),18,rose,{groupId,aliases:[`第${["一","二","三"][i-1]}条依据`]}),
   ];
 }
-const templateRevision = 2;
+const templateRevision = 3;
 export function createLiveDeck():LiveDeck {
  const pages:LiveSlide[]=[
   {id:"cover",name:"展开，是大屏工作台",theme:"dark-product",objects:[background(),...chrome(1,"PRODUCT INTRODUCTION"),
@@ -69,14 +69,14 @@ export function createLiveDeck():LiveDeck {
   ],regions:[region("scene-image","场景大图",["product"],["左边大图"]),... [1,2,3].map(i=>region(`scene${i}`,`场景步骤${i}`,[i===1?"body":`scene-title${i}`,`scene-detail${i}`],[]))]},
   {id:"closing",name:"让工作随形态继续",theme:"dark-product",objects:[background(),...chrome(4,"FROM INPUT TO OUTCOME"),
     title("让工作随形态继续",rect(64,110,1152,90),64),
-    text("body","body","产品价值","真正的价值，是让材料顺畅走到可交付成果。",rect(66,219,1150,45),28,muted,{aliases:["产品价值"]}),
+    text("body","body","产品价值","真正的价值，是让材料顺畅走到可交付成果。",rect(66,202,1150,45),28,muted,{aliases:["产品价值"]}),
     ...[ ["会前准备","收集资料，\n确认来源与版本。","输入  /  参考材料"], ["现场修改","对照原文，\n调整结构与表达。","处理  /  可编辑提案"], ["会后交付","核对决定，\n保存并交付成果。","输出  /  源文件与 PDF"] ].flatMap(([heading,body,result],i)=>{
-      const x=88+i*388, groupId=`step${i+1}`;
+      const y=284+i*104, groupId=`step${i+1}`;
       return [
-        text(`step-number${i+1}`,"detail",`步骤${i+1}编号`,`0${i+1}`,rect(x,326,70,56),40,rose,{groupId,style:{weight:500}}),
-        text(`step-title${i+1}`,"detail",`第${i+1}步标题`,heading,rect(x,403,310,48),34,ink,{groupId,style:{weight:600},aliases:[heading,`第${["一","二","三"][i]}步`,...(i===2?["最后一步"]:[])]}),
-        text(`step-detail${i+1}`,"detail",`第${i+1}步说明`,body,rect(x,470,310,70),24,muted,{groupId,aliases:[`第${["一","二","三"][i]}步说明`]}),
-        text(`step-output${i+1}`,"detail",`第${i+1}步成果`,result,rect(x,557,310,28),18,rose,{groupId,aliases:[`第${["一","二","三"][i]}步成果`]}),
+        text(`step-number${i+1}`,"detail",`步骤${i+1}编号`,`0${i+1}`,rect(88,y,78,60),40,rose,{groupId,style:{weight:500}}),
+        text(`step-title${i+1}`,"detail",`第${i+1}步标题`,heading,rect(190,y+5,220,52),34,ink,{groupId,style:{weight:600},aliases:[heading,`第${["一","二","三"][i]}步`,...(i===2?["最后一步"]:[])]}),
+        text(`step-detail${i+1}`,"detail",`第${i+1}步说明`,body.replace("\n",""),rect(432,y+12,488,40),24,muted,{groupId,aliases:[`第${["一","二","三"][i]}步说明`]}),
+        text(`step-output${i+1}`,"detail",`第${i+1}步成果`,result,rect(949,y+16,238,32),18,rose,{groupId,aliases:[`第${["一","二","三"][i]}步成果`]}),
       ];
     }),
     text("subtitle","subtitle","结束语","从你的真实工作流开始验证",rect(64,622,1152,34),26,ink,{aliases:["结束语"]}),
@@ -92,10 +92,13 @@ export function createLiveDeck():LiveDeck {
 }
 /** Upgrade seed fields only when no revision has changed that field. Keep one original snapshot. */
 export function upgradeLiveDeck(deck:LiveDeck):LiveDeck {
+  if (deck.source === "generated") return deck;
  if ((deck.templateVersion??1)>2 || (deck.templateVersion===2 && (deck.templateRevision??0)>=templateRevision)) return deck;
  const fresh=createLiveDeck();
  const pages=fresh.pages.map(np=>{
    const op=deck.pages.find(p=>p.id===np.id); if(!op)return np;
+   // Never mix positions from an edited closing slide with a new row grid.
+   if (np.id==="closing" && op.objects.some(o=>o.version>0 || o.entries.length>1)) return op;
    const objects=np.objects.map(no=>{
      const oo=op.objects.find(o=>o.id===no.id);if(!oo)return no;
      const original=oo.entries[0].value, newBase=no.entries[0].value;
@@ -110,12 +113,18 @@ export function upgradeLiveDeck(deck:LiveDeck):LiveDeck {
  return {...deck,templateVersion:2,templateRevision,templateBackup:deck.templateBackup??{templateVersion:deck.templateVersion??1,pages:deck.pages,currentPageId:deck.currentPageId,drafts:deck.drafts,messages:deck.messages},pages:[...pages,...deck.pages.filter(p=>!pages.some(n=>n.id===p.id))]};
 }
 export function ensureSavedPresentationTask(state: DemoState): DemoState {
-  if (
-    state.drafts.some((d) =>
-      d.requests.some((r) => r.artifacts?.some((a) => a.liveDeck)),
-    )
-  )
-    return {...state,drafts:state.drafts.map(d=>({...d,requests:d.requests.map(r=>({...r,artifacts:r.artifacts?.map(a=>a.liveDeck?{...a,liveDeck:upgradeLiveDeck(a.liveDeck)}:a)}))}))};
+  const existing = state.drafts.find(d => d.sample === "slides" ||
+    d.requests.some(r => r.artifacts?.some(a => a.liveDeck && a.liveDeck.source !== "generated")));
+  if (existing) {
+    return { ...state, drafts: state.drafts.map(d => d !== existing ? d : {
+      ...d,
+      sample: "slides",
+      requests: d.requests.map(r => ({
+        ...r, artifacts: r.artifacts?.map(a => a.liveDeck && a.liveDeck.source !== "generated"
+          ? { ...a, liveDeck: upgradeLiveDeck(a.liveDeck) } : a),
+      })),
+    }) };
+  }
   const liveDeck = createLiveDeck();
   const artifact: DemoArtifact = {
     kind: "slides",
@@ -147,7 +156,7 @@ export function ensureSavedPresentationTask(state: DemoState): DemoState {
       })),
     },
   };
-  const draft = { ...newDemoDraft(), title: "编辑产品演示 PPT" };
+  const draft = { ...newDemoDraft(), sample: "slides" as const, title: "编辑产品演示 PPT" };
   draft.requests = [
     {
       id: crypto.randomUUID(),
