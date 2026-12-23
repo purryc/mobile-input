@@ -379,6 +379,7 @@ export function changeSlideSelection(d: LiveDeck, group: SlideSelection, version
 }
 
 export type SlideIntent = {
+  plainRewrite?: boolean;
   group?: SlideSelection;
   groupMention?: string;
   parameters?: Record<string, ParameterValue>;
@@ -537,6 +538,15 @@ export function resolveSlideIntent(raw: string, d: LiveDeck, fallback: string, s
   return {...first,...scope,parameters};
 }
 
+function plainRewriteScope(operation: string, replacement?: string) {
+  const scope = operation.replace(/\s/g, "");
+  if (replacement !== undefined) {
+    return /^(?:更|比较)?(?:大白话|人话|通俗易懂|口语化)(?:一点|一些|点|的说法)?(?:吧|啊|呀)?$/.test(replacement.replace(/\s/g,""))
+      ? scope : undefined;
+  }
+  return /^(.*?)(?:说点?|用)(?:大白话|人话)(?:重写|说一遍)?(?:吧|啊|呀)?$/.exec(scope)?.[1];
+}
+
 function resolveSingleIntent(
   raw: string,
   d: LiveDeck,
@@ -682,6 +692,14 @@ function resolveSingleIntent(
       ? selected
       : undefined);
   const key = object ? ownerKey(page.id, object.id) : undefined;
+  // A register change needs a writer. Only a quoted “人话” is replacement copy.
+  const rewriteScope = literal || deleting ? undefined : plainRewriteScope(scope, replacement);
+  if (rewriteScope !== undefined) {
+    const generic = /^(?:请|帮我|给我|把|将|让|这[个段句行条处里的]*|的|文字|文本|内容|文案|话|它|一下|[，,])*$/.test(rewriteScope);
+    if (object?.type !== "text" || !key || allPages || /不要|别|不用|不需要/.test(rewriteScope) ||
+        (!base.explicitTarget && !generic)) return {...base,kind:"wait",value:"请先选中要改写的文字"};
+    return {...base,key,kind:"wait",plainRewrite:true,value:"请连接 GPT 后再改写，原文已保留"};
+  }
   if (deleting && parameter)
     return {...base,kind:"wait",value:"请指定新的" + parameterName(parameter.kind) + "数值"};
   if (deleting) {

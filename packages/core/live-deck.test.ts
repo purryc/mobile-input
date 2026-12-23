@@ -14,6 +14,24 @@ import {
   undoSlideObject,
   deckSteps,
 } from "./live-deck";
+test("plain language is a rewrite instruction unless literal copy is specified", () => {
+  const deck = createLiveDeck();
+  const parse = (s:string) => resolveSlideIntent(s,deck,"closing/body");
+  for (const text of ["文本改成人话。","把这段话改成大白话","正文改成口语化一点","说人话"]) {
+    const intent = parse(text);
+    assert.equal(intent.kind,"wait");
+    assert.equal(intent.plainRewrite,true);
+    assert.equal(intent.key,"closing/body");
+  }
+  for (const text of ["改成「人话」","改成让机器说人话"]) {
+    const intent = parse(text);
+    assert.equal(intent.kind,"text");
+    assert.equal(intent.plainRewrite,undefined);
+  }
+  assert.equal(parse("不要改成人话").plainRewrite,undefined);
+  assert.equal(parse("主标题改成人话").key,"closing/title");
+});
+
 test("five pages have stable independent objects and do not share histories", () => {
   let d = createLiveDeck();
   assert.equal(d.pages.length, 5);

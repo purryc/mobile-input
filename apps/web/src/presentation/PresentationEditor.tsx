@@ -472,7 +472,7 @@ export function PresentationEditor({
         return;
       }
       if (hints.some(h=>h.kind==="wait" || h.kind==="text")) {
-        setStatus("GPT 解析失败，请重试");
+        setStatus(hints.some(h=>h.plainRewrite) ? "改写未完成，原文已保留，请重试" : "GPT 解析失败，请重试");
         message("user",raw);
         return;
       }
@@ -721,8 +721,17 @@ export function PresentationEditor({
           ? { color: intent.value! }
           : intent.flowNodes ? {flowNodes:intent.flowNodes} : { text: intent.value! };
     if (!await processing(turn, key, [key], action)) return;
-    if (!patch(key, delta, raw, intent.kind as SlideRevision["kind"], turn.versions.get(key) ?? version, action))
+    const expected = turn.versions.get(key) ?? version;
+    const current = findOwner(model.current,key).object;
+    if (!current || current.version !== expected) return;
+    // Repeating the current color is a request to adjust it, not a new revision.
+    if (!patch(key, delta, raw, intent.kind as SlideRevision["kind"], expected, action)) {
+      if (activate && intent.kind === "color" && slideValue(current).color === intent.value &&
+          selection.current === key && model.current.currentPageId === intent.pageId &&
+          !panelRef.current?.waiting && !panelRef.current?.open)
+        showPanel(key, "color", raw, {open:false, stamp:action, marker:turn.marker});
       return;
+    }
     turn.versions.set(key,findOwner(model.current,key).object!.version);
     message(
       "assistant",
@@ -748,6 +757,14 @@ export function PresentationEditor({
     };
     const Engine = typeof __WORKBUDDY_OFFLINE__ !== "undefined" && __WORKBUDDY_OFFLINE__
       ? browser.SpeechRecognition ?? browser.webkitSpeechRecognition : undefined;
+    let activated = false;
+    function activateVoiceTarget(key: string) {
+      activated = true;
+      draftRevision.current++;
+      setPreviewKeys(undefined);
+      if (key.split("/")[1] && key.startsWith(model.current.currentPageId + "/"))
+        select(boundGroup.current?.keys[0] ?? key, boundGroup.current);
+    }
     if (Engine || (typeof window.RTCPeerConnection === "function" && typeof navigator.mediaDevices?.getUserMedia === "function"))
       voice.current = new ArtifactVoice(() => Engine ? new Engine() : new LiveRecognition(modeRef.current === "push-to-talk"), {
         mode: (m) => {
@@ -762,18 +779,23 @@ export function PresentationEditor({
         error: setStatus,
         target: () => handlers.current.target(),
         bind: (key) => {
-          draftRevision.current++;
-          setPreviewKeys(undefined);
+          // The level meter can fire on a breath with no transcript. Lock the
+          // pointer now, but don't dismiss a chip or supersede a pending edit.
+          activated = false;
           bound.current = key;
           boundGroup.current = key && groupRef.current?.keys.includes(key) ? groupRef.current : undefined;
           pointed.current = !!key && hovered.current === key;
           speechSpot.current = pointed.current ? pointerSpot.current : undefined;
           draftOwner.current = key ?? ownerKey(model.current.currentPageId);
           draftTargets.current.set(draftOwner.current, model.current);
-          if (key?.split("/")[1]) select(boundGroup.current?.keys[0] ?? key,boundGroup.current);
+          // Holding Space is an explicit selection even before the first word.
+          if (modeRef.current === "push-to-talk" && key) activateVoiceTarget(key);
         },
         text: (text) => {
-          if (alive.current) draft(text, bound.current ?? draftOwner.current);
+          if (!alive.current) return;
+          const key = bound.current;
+          if (!activated && text.trim() && key) activateVoiceTarget(key);
+          draft(text, key ?? draftOwner.current);
         },
         speaking: (active, key) => {
           if (!alive.current) return;

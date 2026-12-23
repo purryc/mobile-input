@@ -90,7 +90,10 @@ async function understand(
     body: JSON.stringify(request),
     signal,
   });
-  if (!response.ok) throw Error("GPT 暂时不可用");
+  if (!response.ok) {
+    if (response.status === 504) throw Error("请稍后重试，GPT 响应超时，原文已保留");
+    throw Error("GPT 暂时不可用");
+  }
   const plan = await response.json();
   if (plan?.route === "offline") return;
   if (!validSemanticPlan(plan, request)) throw Error(clarify);
@@ -181,7 +184,7 @@ export async function slideSemantics(
       .map((h) => {
         if (!h.key || h.group || h.ownerKeys) return h.kind;
         const index = candidates.findIndex((t) => t.key === h.key);
-        return index < 0 ? h.kind : h.kind + "@" + index;
+        return index < 0 ? h.kind : (h.plainRewrite ? "rewrite" : h.kind) + "@" + index;
       })
       .join(","),
     candidates,
@@ -189,6 +192,9 @@ export async function slideSemantics(
     voice,
   );
   if (!plan || plan.route === "native") return;
+  const rewrite = hints.length === 1 && hints[0].plainRewrite ? hints[0] : undefined;
+  if (rewrite && (plan.actions.length !== 1 || plan.actions[0].kind !== "text" ||
+      candidates[plan.actions[0].target]?.key !== rewrite.key)) throw Error(clarify);
   // Keep the existing material/confirmation paths, group invariants and explicit literals.
   const { operation, literal } = splitInstruction(raw);
   // A recognized style only settles the value. A description may

@@ -2343,6 +2343,78 @@ test("PPT labels use model order even with reordered DOM, then renumber by survi
   await expect(item(page,"stat3")).not.toHaveCSS("color","rgb(201, 42, 42)");
 });
 
+test("Live rewrites only slide four body in everyday language and keeps the title red", async ({page})=>{
+  const real=process.env.WORKBUDDY_TEST_LOCAL_GPT==="1";
+  test.setTimeout(real?120000:30000);
+  let calls=0;
+  await page.route("**/api/workbuddy-demo/interpret",async route=>{
+    const input=route.request().postDataJSON();
+    calls++;
+    const body=input.targets.findIndex((t:any)=>t.label==="正文");
+    if(calls>1){
+      expect(input.native).toBe("rewrite@"+body);
+      expect(input.targets[body].selected).toBe(true);
+      expect(input.current).toBe(4);
+      expect(input.voice).toBe(true);
+    }
+    if(real){
+      const response=await page.request.post("http://127.0.0.1:5209/api/workbuddy-demo/interpret",
+        {data:input,timeout:95000});
+      expect(response.ok()).toBe(true);
+      return route.fulfill({response});
+    }
+    return route.fulfill({json:calls===1 ? {route:"native",actions:[]} :
+      {route:"edit",actions:[{kind:"text",target:body,value:"把手头的资料整理成能直接交付的成果。"}]}});
+  });
+  await open(page);
+  await go(page,4);
+  await page.locator(".ld-live").click();
+  const title=item(page,"title"), body=item(page,"body");
+  const before=await body.getAttribute("data-value");
+  await say(page,["主标题改成红色。"]);
+  await expect(title).toHaveAttribute("data-color","#C92A2A",{timeout:real?20000:5000});
+  await expect(page.locator('.pe-widget-pair[data-owner="title"]')).toHaveAttribute("data-open","false");
+  await body.hover({timeout:3000});
+  await say(page,["主标题改成红色。","文本改成人话。"]);
+  await expect(body).not.toHaveAttribute("data-value",before!,{timeout:real?95000:5000});
+  await expect(body).not.toHaveAttribute("data-value","人话");
+  await expect(title).toHaveAttribute("data-color","#C92A2A");
+  await expect(title).toHaveAttribute("data-value","让工作随形态继续");
+  await expect(page.locator(".pe-widget-pair")).toHaveCount(0);
+  await expect(page.locator(".ld-steps li")).toHaveCount(2);
+  expect(calls).toBe(2);
+});
+
+test("slide four Live keeps a collapsed title color chip through empty speech and reopens it on a repeated color", async ({page})=>{
+  let release!:()=>void;
+  const hold=new Promise<void>(resolve=>release=resolve);
+  await page.route("**/api/workbuddy-demo/interpret",async route=>{
+    await hold;
+    await route.fulfill({json:{route:"native",actions:[]}});
+  });
+  await open(page);
+  await go(page,4);
+  await page.locator(".ld-live").click();
+  await page.locator(".ld-header").hover();
+  const sent=page.waitForRequest("**/api/workbuddy-demo/interpret");
+  await say(page,["主标题改成红色。"]);
+  await sent;
+  await item(page,"body").hover();
+  await page.evaluate(()=>{const e=(window as any).engine;e.onspeechstart();e.onspeechend()});
+  release();
+  await expect(item(page,"title")).toHaveAttribute("data-color","#C92A2A");
+  const pair=page.locator('.pe-widget-pair[data-owner="title"]');
+  await expect(pair).toHaveAttribute("data-open","false");
+  await expect(pair.locator("button")).toBeInViewport({ratio:1});
+  await expect(pair).toContainText("红色");
+  await openCanvasChip(page);
+  await item(page,"body").click();
+  await expect(pair).toHaveCount(0);
+  await say(page,["主标题改成红色。","主标题改成红色。"]);
+  await expect(pair).toHaveAttribute("data-open","false");
+  await expect(page.locator(".ld-steps li")).toHaveCount(1);
+});
+
 test("Live submits only final speech to GPT and preserves local chip values and page ownership", async ({page})=>{
   let release!:()=>void;
   const gate=new Promise<void>(resolve=>release=resolve);

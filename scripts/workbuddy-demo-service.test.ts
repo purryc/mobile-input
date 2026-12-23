@@ -412,6 +412,35 @@ test("Live negotiates audio only, hides session metadata and uses the same widge
   }
 });
 
+test("plain-language rewrite generates only the bound text and never accepts an instruction as copy", async () => {
+  const { interpret } = await import("./workbuddy-semantic");
+  const previous=process.env, fetchBefore=globalThis.fetch;
+  const req={text:"文本改成人话",native:"rewrite@1",artifact:"slides",current:4,voice:true,
+    targets:[{page:4,label:"主标题",text:"不应发给模型的标题",selected:false},
+      {page:4,label:"正文",text:"真正的价值，是让材料顺畅走到可交付成果。",selected:true}]};
+  let value="把手头的资料整理好，就能直接交给同事。";
+  try {
+    process.env={...previous,OPENAI_API_KEY:"test-only-gpt"};
+    delete process.env.WORKBUDDY_OFFLINE;
+    delete process.env.WORKBUDDY_OPENAI_KEY_SHA256;
+    globalThis.fetch=async(url,init)=>{
+      assert.equal(url,"https://api.openai.com/v1/responses");
+      const payload=JSON.parse(String(init?.body));
+      const prompt=JSON.stringify(payload.input);
+      assert.ok(prompt.includes(req.targets[1].text));
+      assert.ok(!prompt.includes(req.targets[0].text));
+      const text=JSON.stringify({value,target:0});
+      return Response.json({status:"completed",output:[{type:"message",content:[{type:"output_text",text}]}]});
+    };
+    const run=()=>interpret(req,new AbortController().signal);
+    assert.deepEqual(await run(),{route:"edit",actions:[{target:1,kind:"text",value}]});
+    for (value of ["人话","",req.targets[1].text]) await assert.rejects(run(),/原文已保留/);
+  } finally {
+    process.env=previous;
+    globalThis.fetch=fetchBefore;
+  }
+});
+
 test("Decisions binds a visible target without writing model values and falls back for uncertain answers", async () => {
   const { interpret } = await import("./workbuddy-semantic");
   const original = globalThis.fetch, env = {...process.env};

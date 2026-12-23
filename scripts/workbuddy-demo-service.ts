@@ -503,12 +503,19 @@ export function workbuddyDemoMiddleware(
     }
     if (semantics || liveSession) {
       active++;
-      const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),20000);
+      const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),semantics ? 90000 : 20000);
       res.on("close",()=>controller.abort());
       try {
         const plan = liveSession ? await startLiveSession(body,controller.signal) : await interpret(body,controller.signal);
         res.setHeader("Content-Type","application/json");
         res.end(JSON.stringify(plan));
+      } catch (error) {
+        if (!semantics || !controller.signal.aborted) throw error;
+        if (!res.destroyed) {
+          res.statusCode = 504;
+          res.setHeader("Content-Type","application/json");
+          res.end(JSON.stringify({error:"GPT 响应超时，原文已保留"}));
+        }
       } finally { clearTimeout(timer); active--; }
       return;
     }

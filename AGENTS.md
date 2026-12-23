@@ -1,3 +1,8 @@
+# Xiaoyi Work · Live color feedback and plain-language rewrites
+
+- Show a collapsed, adjustable color chip on the active slide after explicit color commands, including repeats. A microphone level event alone may preview the pointed target but must not displace a completed or pending edit. Preserve actual target changes and blank-click dismissal.
+- Treat unquoted requests to rewrite selected text in everyday language as generation, never as replacement copy. Keep quoted literal text, object identity, version checks and undo. Verify with simulated speech and a real server request using sample content, without sending microphone data.
+
 # Xiaoyi Work · local billing isolation
 
 - When a dedicated OpenAI key is pinned in the local server configuration, reject a missing or mismatched key and skip the shared key file. Keep all credentials and fingerprints out of tracked files, client bundles and logs. Verify project membership without submitting user content.

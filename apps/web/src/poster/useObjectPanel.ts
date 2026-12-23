@@ -4,7 +4,7 @@ type Bounds = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
 
 type Point = { x: number; y: number };
 
-function placeBesideObject(area: DOMRect, box: Bounds, width: number, height: number, steps?: DOMRect, point?: Point) {
+function placeBesideObject(area: DOMRect, box: Bounds, width: number, height: number, steps?: DOMRect, point?: Point, nearbyText: Bounds[] = []) {
   const gap = 6;
   const x = (left: number) => Math.max(area.left + 8, Math.min(left, area.right - width - 8));
   const y = (top: number) => Math.max(area.top + 8, Math.min(top, area.bottom - height - 8));
@@ -35,6 +35,10 @@ function placeBesideObject(area: DOMRect, box: Bounds, width: number, height: nu
     if (difference !== 0) return difference > 0 ? b : a;
     if (steps && overlap(a, steps) !== overlap(b, steps))
       return overlap(a, steps) > overlap(b, steps) ? b : a;
+    if (nearbyText.length) {
+      const obstructs = (choice: typeof a) => nearbyText.some(rect => overlap(choice, rect) > 0);
+      if (obstructs(a) !== obstructs(b)) return obstructs(a) ? b : a;
+    }
     // Named targets have no pointer origin. Prefer a free side in that case.
     if (!pointed) {
       const onSide = ({left}: typeof a) => left + width <= box.left || left >= box.right;
@@ -157,7 +161,12 @@ export function useObjectPanel(
       );
       if (fitPanel && target !== "background") {
         const point = spot && {x: canvas.left + spot.x * canvas.width, y: canvas.top + spot.y * canvas.height};
-        const placement = placeBesideObject(area, box, width, height, steps?.getBoundingClientRect(), point);
+        // A full-width heading leaves no room on either side. Keep the next
+        // line available for pointing when the chip fits above the heading.
+        const nearbyText = row ? Array.from(host!.querySelectorAll<HTMLElement>(".ld-text[data-slide-object]"))
+          .filter(node => node !== anchor && !members.includes(node))
+          .map(node => node.getBoundingClientRect()) : [];
+        const placement = placeBesideObject(area, box, width, height, steps?.getBoundingClientRect(), point, nearbyText);
         // Parameter panels repeat the name and value in their own controls.
         // Drop the redundant chip before clipping the actual controls.
         const compact = pinAnchor && height > placement.maxHeight;
