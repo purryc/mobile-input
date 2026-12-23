@@ -1,7 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openAIKey } from "./workbuddy-openai";
 import { workbuddyDemoMiddleware } from "./workbuddy-demo-service";
+
+test("pinned OpenAI credentials reject overrides and never fall back to a shared file", async () => {
+  const saved = process.env;
+  const dedicated = "test-only-dedicated";
+  const dir = await mkdtemp(join(tmpdir(), "workbuddy-key-test-"));
+  const file = join(dir, "test.txt");
+  const shared = "sk-" + "dummy".repeat(8);
+  try {
+    await writeFile(file, shared);
+    process.env = {
+      ...saved,
+      OPENAI_API_KEY: dedicated,
+      WORKBUDDY_OPENAI_KEY_SHA256: createHash("sha256").update(dedicated).digest("hex"),
+      WORKBUDDY_OPENAI_KEY_FILE: file,
+    };
+    assert.equal(await openAIKey(), dedicated);
+    process.env.OPENAI_API_KEY = "test-only-other";
+    assert.equal(await openAIKey(), undefined);
+    delete process.env.OPENAI_API_KEY;
+    assert.equal(await openAIKey(), undefined);
+    delete process.env.WORKBUDDY_OPENAI_KEY_SHA256;
+    assert.equal(await openAIKey(), shared);
+  } finally {
+    process.env = saved;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test("loopback service calls GPT for documents and editable prototypes, streams outputs, rejects duplicates/origins, aborts on disconnect", async () => {
   const originalFetch = globalThis.fetch,

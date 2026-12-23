@@ -1,9 +1,16 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { DeckModelCall } from "../packages/core/web-deck-generation.js";
 
 export async function openAIKey() {
-  if (process.env.OPENAI_API_KEY?.trim())
-    return process.env.OPENAI_API_KEY.trim();
+  const key = process.env.OPENAI_API_KEY?.trim();
+  const pin = process.env.WORKBUDDY_OPENAI_KEY_SHA256;
+  if (pin !== undefined) {
+    if (!key || createHash("sha256").update(key).digest("hex") !== pin)
+      return undefined;
+    return key;
+  }
+  if (key) return key;
   const path = process.env.WORKBUDDY_OPENAI_KEY_FILE;
   if (!path || process.env.VERCEL === "1") return;
   const source = await readFile(path, "utf8").catch(() => "");

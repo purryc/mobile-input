@@ -1,3 +1,7 @@
+# Xiaoyi Work · local billing isolation
+
+- When a dedicated OpenAI key is pinned in the local server configuration, reject a missing or mismatched key and skip the shared key file. Keep all credentials and fingerprints out of tracked files, client bundles and logs. Verify project membership without submitting user content.
+
 # Xiaoyi Work · dismiss canvas selection
 
 - In the shared PPT and prototype editor, clicking blank canvas or surrounding whitespace clears the active selection and its chips and cancels unconfirmed previews. Keep completed changes, per-object drafts, Live, object switching, background editing, marquee selection, history and widget interactions intact.
