@@ -937,6 +937,31 @@ test("suggested duration shows just the editable text while Agent chips keep the
   }
 });
 
+test("personal history starts at zero and ignores empty composers after switching and reload", async ({page}) => {
+  await page.goto("/?language=zh");
+  const tasks = page.getByRole("navigation", {name:"演示草稿"});
+  const fresh = page.getByRole("button", {name:"新建演示", exact:true});
+  const check = async (count:number) => {
+    await expect(page.locator(".wb-history > small").last()).toHaveText("任务 ("+count+")");
+    await expect(tasks.getByRole("button")).toHaveCount(count);
+  };
+  await check(0);
+  await fresh.click();
+  await editor(page).fill("   ");
+  await check(0);
+  await editor(page).fill("我的初稿");
+  await check(1);
+  await fresh.click();
+  await expect(editor(page)).toHaveAttribute("data-value", "");
+  await check(1);
+  await expect(page.getByLabel("保存状态")).toHaveText("保存在这台电脑");
+  await page.reload();
+  await check(1);
+  await tasks.getByText("我的初稿").click();
+  await editor(page).fill("");
+  await check(0);
+});
+
 test("sidebar samples keep editable prompts separate from personal tasks and Live Edit", async ({page}) => {
   await page.goto("/?language=zh");
   const samples = page.getByRole("navigation", {name:"示例任务"});
@@ -981,6 +1006,7 @@ test("sidebar samples keep editable prompts separate from personal tasks and Liv
   await page.getByRole("button",{name:"清理演示",exact:true}).click();
   await page.getByRole("button",{name:"清理演示数据",exact:true}).click();
   await expect(samples.getByRole("button")).toHaveCount(2);
-  await expect(personal.getByRole("button")).toHaveCount(1);
+  await expect(personal.getByRole("button")).toHaveCount(0);
+  await expect(page.locator(".wb-history > small").last()).toHaveText("任务 (0)");
   await expect(editor(page)).toHaveAttribute("data-value", "");
 });

@@ -13,6 +13,7 @@ type Sink = {
   target: () => string | undefined;
   speaking?: (active: boolean, target?: string) => void;
   bind?: (target?: string) => void;
+  pauseMs?: (pending: string) => number;
   preview?: (text: string, target?: string) => void;
   commit: (text: string, target?: string) => void;
 };
@@ -37,6 +38,7 @@ export class ArtifactVoice {
   private quiet?: ReturnType<typeof setTimeout>;
   private generation = 0;
   private releasing = false;
+  private failed = false;
   constructor(
     factory: () => RecognitionEngine,
     private sink: Sink,
@@ -54,7 +56,7 @@ export class ArtifactVoice {
             sink.text(this.text.slice(this.submitted));
           }
         },
-        error: sink.error,
+        error: (message) => { this.failed = true; sink.error(message); },
         // Opt in per editor. Opening the microphone and pressing Space are
         // not speech events. Some engines only provide the first transcript.
         speechStart: sink.speaking && (() => {
@@ -98,6 +100,7 @@ export class ArtifactVoice {
   start(mode: Exclude<ArtifactVoiceMode, "off">, target?: string) {
     if (this.mode !== "off" || this.releasing) return;
     ++this.generation;
+    this.failed = false;
     this.mode = mode;
     this.text = "";
     this.finals = "";
@@ -115,7 +118,7 @@ export class ArtifactVoice {
     const generation = this.generation;
     this.quiet = setTimeout(() => {
       if (generation === this.generation && this.mode === "live") this.flush();
-    }, 800);
+    }, this.sink.pauseMs?.(this.text.slice(this.submitted)) ?? 800);
   }
   private flush() {
     if (this.sink.speaking && !this.text.slice(this.submitted).trim()) {
@@ -141,7 +144,7 @@ export class ArtifactVoice {
     const generation = this.generation;
     await this.engine.stop();
     if (generation === this.generation) {
-      this.flush();
+      if (!this.failed) this.flush();
       this.endSpeech();
       this.mode = "off";
       this.sink.mode("off");

@@ -1,3 +1,7 @@
+import { decisionModel } from "./workbuddy-decisions.js";
+import { startLiveSession } from "./workbuddy-live-session.js";
+import { gptModel, gptText, openAIKey } from "./workbuddy-openai.js";
+import { interpret } from "./workbuddy-semantic.js";
 import {scanFlow} from "./slide-flow.js";
 import {layoutSlide} from './slide-layout.js';
 import {composePoster} from "./poster-composition.js";
@@ -106,6 +110,7 @@ const models: DemoModels = {
     return { mime: image.mimeType, data: image.data };
   },
 };
+const workModels: DemoModels = { ...models, text:gptText };
 const requests = new Set<string>();
 let active = 0;
 let activeCaptureChild: ReturnType<typeof execFile> | null = null;
@@ -323,8 +328,9 @@ export function workbuddyDemoMiddleware(
       res.setHeader("Content-Type", "application/json");
       res.end(
         JSON.stringify({
-          configured: await credential().then(Boolean, () => false),
-          textModel,
+          configured: !!await openAIKey(),
+          textModel: gptModel(),
+          decisionModel,
           imageModel,
         }),
       );
@@ -440,6 +446,8 @@ export function workbuddyDemoMiddleware(
     }
     const generationPaths = [
       "/api/workbuddy-demo/generate",
+      "/api/workbuddy-demo/interpret",
+      "/api/workbuddy-demo/live-session",
       "/api/workbuddy-demo/polish",
       "/api/workbuddy-demo/poster-background",
       "/api/workbuddy-demo/poster-question",
@@ -457,7 +465,9 @@ export function workbuddyDemoMiddleware(
     const polishing = path.endsWith("/polish");
     const background = path.endsWith("/poster-background");
     const question = path.endsWith("/poster-question");
-    const limit = polishing || background || question ? 100000 : hosted ? 4300000 : 35 * 1024 * 1024;
+    const semantics = path.endsWith("/interpret");
+    const liveSession = path.endsWith("/live-session");
+    const limit = liveSession ? 70000 : semantics ? 360000 : polishing || background || question ? 100000 : hosted ? 4300000 : 35 * 1024 * 1024;
     const parsedBody = (req as IncomingMessage & { body?: unknown }).body;
     const chunks: Buffer[] = [];
     let size = 0;
@@ -478,6 +488,8 @@ export function workbuddyDemoMiddleware(
           throw Error("材料过大，请减少后重试");
         chunks.push(chunk);
       }
+    if (size > limit && liveSession) throw Error("语音连接请求过大");
+    if (size > limit && semantics) throw Error("编辑范围过大");
     if (size > limit && question) throw Error("提问内容过长，请缩短后重试");
     if (size > limit && background) throw Error("背景描述过长，请缩短后重试");
     if (size > limit && polishing) throw Error("润色请求过大，请选择较短文字");
@@ -489,12 +501,23 @@ export function workbuddyDemoMiddleware(
     } catch {
       throw Error("请求格式无效");
     }
+    if (semantics || liveSession) {
+      active++;
+      const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),20000);
+      res.on("close",()=>controller.abort());
+      try {
+        const plan = liveSession ? await startLiveSession(body,controller.signal) : await interpret(body,controller.signal);
+        res.setHeader("Content-Type","application/json");
+        res.end(JSON.stringify(plan));
+      } finally { clearTimeout(timer); active--; }
+      return;
+    }
     if(path.endsWith("/slide-layout")) {
       if(size>350000)throw Error("草图过大，请精简后重试");
       active++;
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
       res.on("close",()=>controller.abort());
-      try {const result=await layoutSlide(body,models,controller.signal);res.setHeader("Content-Type","application/json");res.end(JSON.stringify(result));}
+      try {const result=await layoutSlide(body,workModels,controller.signal);res.setHeader("Content-Type","application/json");res.end(JSON.stringify(result));}
       finally {clearTimeout(timer);active--;}
       return;
     }
@@ -504,7 +527,7 @@ export function workbuddyDemoMiddleware(
       const controller = new AbortController(), timer=setTimeout(()=>controller.abort(),90000);
       res.on("close",()=>controller.abort());
       try {
-        const result=await captionsFromFile(body,models,controller.signal);
+        const result=await captionsFromFile(body,workModels,controller.signal);
         res.setHeader("Content-Type","application/json");res.end(JSON.stringify(result));
       } finally {clearTimeout(timer);active--;}
       return;
@@ -637,7 +660,7 @@ export function workbuddyDemoMiddleware(
       if (!res.destroyed) res.write(JSON.stringify(event) + "\n");
     };
     try {
-      await generateDemo(body, models, controller.signal, emit);
+      await generateDemo(body, workModels, controller.signal, emit);
     } catch (e) {
       emit({
         error: controller.signal.aborted

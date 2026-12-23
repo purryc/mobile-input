@@ -577,3 +577,24 @@ test("legacy color refinements display and undo together without rewriting store
   assert.equal(deckSteps(undone)[0].redo,true);
   assert.deepEqual(slideValue(title(undoSlideObject(undone,key,1))),slideValue(title(deck)));
 });
+
+test("casual canvas controls resolve before replacement, without guessing opacity", () => {
+  const deck=createLiveDeck();
+  for(const [phrase,kind] of [
+    ["改透明一点","opacity"],["改成透明一点。","opacity"],["稍微透明些","opacity"],
+    ["改淡一点","opacity"],["这个边框粗一点","stroke-width"],["角圆润一些","corner-radius"],
+    ["转个角度","angle"],["调整尺寸","size"],
+  ]){
+    const intent=resolveSlideIntent(phrase,deck,"cover/product");
+    assert.equal(intent.key,"cover/product",phrase);
+    assert.equal(intent.kind,kind,phrase);
+    assert.equal(intent.parameter,undefined,phrase);
+  }
+  for (const key of ["cover/title","cover/product","cover/background","features/icon2"])
+    assert.equal(resolveSlideIntent("改透明一点",deck,key).kind,"opacity");
+  assert.equal(resolveSlideIntent("不要改透明一点",deck,"cover/product").kind,"wait");
+  assert.equal(resolveSlideIntent("改透明一点",deck,"cover/").kind,"wait");
+  assert.equal(resolveSlideIntent("改成「透明一点」",deck,"cover/title").kind,"text");
+  assert.equal(resolveSlideIntent("改成半透明",deck,"cover/product").parameter,50);
+  assert.equal(resolveSlideIntent("这个图错了，我截图给你",deck,"cover/product").kind,"capture");
+});

@@ -1,8 +1,10 @@
+import "./prototype.css";
 import { useUILanguage } from "../i18n";
 import { columnIds } from "../../../../packages/core/slide-sketch";
 import { displayFont } from "../../../../packages/core/poster-adjustments";
 import { useId, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import {
+  ArrowRight,Calendar,Clock,MapPin,Book,Coffee,Leaf,Heart,ShoppingBag,ChartColumn,User,Mail,Music,Camera,Bike,Sun,Ticket,House,
   Monitor,
   Tablet,
   Briefcase,
@@ -19,6 +21,9 @@ import {
   type SlideObject,
 } from "../../../../packages/core/live-deck";
 const icons: Record<string, typeof Monitor> = {
+  calendar:Calendar,clock:Clock,pin:MapPin,star:Star,check:ClipboardCheck,book:Book,coffee:Coffee,leaf:Leaf,
+  heart:Heart,bag:ShoppingBag,chart:ChartColumn,user:User,search:Search,mail:Mail,music:Music,camera:Camera,
+  bike:Bike,sun:Sun,ticket:Ticket,home:House,
   显示器: Monitor,
   平板: Tablet,
   手提包: Briefcase,
@@ -113,7 +118,13 @@ function fittedSize(o:SlideObject, text:string, box:{width:number;height:number}
   while(size>minimum && lines(size)*size*(o.style?.lineHeight??1.4)>box.height)size--;
   return size;
 }
+function contrast(hex:string) {
+  const [r,g,b]=[1,3,5].map(i=>{const c=parseInt(hex.slice(i,i+2),16)/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4});
+  return r*.2126+g*.7152+b*.0722>.179?"#101623":"#fff";
+}
 export function SlideCanvas({
+  interactive,
+  onFollow,
   page,
   total,
   selected,
@@ -125,6 +136,8 @@ export function SlideCanvas({
   thumbnail = false,
 }: {
   page: LiveSlide;
+  onFollow?:()=>void;
+  interactive?:{values:Map<string,string>;set:(key:string,value:string)=>void;advance:()=>void};
   total?: number;
   selected?: string | string[];
   highlight?: string | string[];
@@ -158,22 +171,27 @@ export function SlideCanvas({
     onSelectRange(ids);
   }
   const english = useUILanguage() === "en";
-  const targets = thumbnail ? undefined : slideTargets(page);
+  const proto=page.prototype;
+  const unit=proto?.platform==="mini"?3.6:12.8;
+  const passive=thumbnail||!!interactive;
+  const targets = passive ? undefined : slideTargets(page);
   const bg = slideValue(page.objects.find((o) => o.role === "background")!);
   const generated = page.theme === "generated";
   const title = generated && page.objects.find(o=>o.role==="title" && !slideValue(o).hidden);
-  const Paper = generated && !thumbnail ? "section" : "div";
+  const Paper = generated && !passive ? "section" : "div";
   const background = bg.hidden ? "transparent" : generated ? bg.color : page.theme === "dark-product"
     ? `radial-gradient(ellipse at 85% 20%,#ffffff09,transparent 65%),${bg.color}`
     : `radial-gradient(ellipse at 85% 80%,${bg.color} 0%,#FFFCF7 85%)`;
   return (
     <Paper
-      aria-label={generated && !thumbnail ? title ? slideValue(title).text : page.name : undefined}
+      aria-label={generated && !passive ? title ? slideValue(title).text : page.name : undefined}
       className="ld-paper"
+      data-platform={proto?.platform} data-palette={proto?.palette}
       data-page={page.id}
       data-artifact-scope={targets?.scope}
       data-theme={page.theme}
       style={{
+        ...(proto?{"--accent":proto.accent,"--tile-radius":(unit===3.6?16:24)/unit+"cqw"}:{}),
         background: bg.opacity === undefined ? background : "transparent",
       }}
       onPointerDown={e => {
@@ -195,6 +213,18 @@ export function SlideCanvas({
       }}
       onPointerLeave={() => onHover?.(undefined)}
     >
+      {proto && proto.layout!=="form" && proto.panels.map((b,i)=>{
+        const heading=page.objects.find(o=>o.id==="heading-"+(i+1))!;
+        const label=slideValue(heading);
+        const field=proto.layout==="cards"&&!label.hidden && heading.binding;
+        const chosen=!!field&&!!interactive&&interactive.values.get(field)===label.text;
+        if(label.hidden && page.objects.filter(o=>o.id==="detail-"+(i+1)||o.id==="symbol-"+(i+1)).every(o=>slideValue(o).hidden))return null;
+        return <div className="proto-tile" data-option={field?true:undefined} key={heading.id} data-chosen={chosen||undefined}
+          style={{left:b.x/unit+"%",top:b.y/7.2+"%",width:b.width/unit+"%",height:b.height/7.2+"%"}}>
+          {interactive&&field&&<button className="proto-choice" aria-label={label.text} aria-pressed={chosen}
+            onClick={()=>interactive.set(field,label.text??"")}/>}
+        </div>
+      })}
       {!page.theme && <div className="ld-eyebrow" aria-hidden="true">HUAWEI · MATEBOOK FOLD</div>}
       {!page.objects.some(o=>columnIds.includes(o.id) && !slideValue(o).hidden) && page.regions?.filter(r=>r.surface).map(r=>{
         const boxes=page.objects.filter(o=>r.objectIds.includes(o.id)&&!slideValue(o).hidden).map(o=>slideValue(o).box);
@@ -224,21 +254,23 @@ export function SlideCanvas({
         const Tag = o.tag ?? (o.role === "title" ? "h1" : o.role === "subtitle" ? "h2" :
           o.role === "body" || o.role === "detail" ? "p" : "span");
         const Icon = icons[v.text ?? ""] ?? Monitor;
-        const radius = v["corner-radius"] === undefined ? undefined : v["corner-radius"]/12.8+"cqw";
+        const radius = v["corner-radius"] === undefined ? undefined : v["corner-radius"]/unit+"cqw";
         const border = o.type === "image" && !v.flowNodes && v["stroke-width"] !== undefined
-          ? v["stroke-width"]/12.8+"cqw solid currentColor" : undefined;
+          ? v["stroke-width"]/unit+"cqw solid currentColor" : undefined;
         const style: CSSProperties & { "--font": string } = {
-          left: b.x / 12.8 + "%",
+          left: b.x / unit + "%",
           top: b.y / 7.2 + "%",
-          ...(generated && o.type==="text" && v.sizeLocked === undefined ? {
+          ...(generated && !proto && o.type==="text" && v.sizeLocked === undefined ? {
             width:"max-content",
             height:"max-content",
-            maxWidth:b.width/12.8+"%",
+            maxWidth:b.width/unit+"%",
             maxHeight:b.height/7.2+"%",
           } : {
-            width:b.width/12.8+"%",
+            width:b.width/unit+"%",
             height:b.height/7.2+"%",
           }),
+          ...(proto?.platform==="web" && !page.objects.some(o=>o.id==="product") && (o.role==="title" || o.role==="subtitle")
+            ? {alignItems:o.role==="title"?"flex-end":"flex-start"} : {}),
           transform: v.angle ? "rotate("+v.angle+"deg)" : undefined,
           opacity: v.opacity === undefined ? undefined : v.opacity/100,
           background: o.type === "background" && v.opacity !== undefined ? background : undefined,
@@ -246,18 +278,32 @@ export function SlideCanvas({
           overflow: radius && o.type === "image" ? "hidden" : undefined,
           color: v.color,
           fontFamily: v.fontFamily ? displayFont(v.fontFamily) : undefined,
-          "--font": (v["font-size"] ?? fittedSize(o, v.text??"", b))*100/1280+"cqw",
+          "--font": (v["font-size"] ?? fittedSize(o, v.text??"", b))/unit+"cqw",
           fontWeight:o.style?.weight,
           lineHeight:o.style?.lineHeight??1.4,
-          letterSpacing:v.spacing !== undefined ? v.spacing/12.8+"cqw" : o.style?.tracking ? o.style.tracking/12.8+"cqw":undefined,
+          letterSpacing:v.spacing !== undefined ? v.spacing/unit+"cqw" : o.style?.tracking ? o.style.tracking/unit+"cqw":undefined,
           textAlign:o.style?.align??"left",
           justifyContent:o.style?.align==="center"?"center":o.style?.align==="right"?"flex-end":"flex-start",
         };
+        const button=o.component==="button",field=o.component==="input";
+        if(button||field)style.borderWidth=v["stroke-width"] ? v["stroke-width"]/unit+"cqw" : 0;
+        if(button){style.backgroundColor=v.color;style.color=contrast(v.color)}
+        const slot=o.binding||page.id+"-"+o.id;
+        if(interactive&&button)return <button type="button" key={o.id} style={style} className="ld-object ld-text" data-component="button" onClick={interactive.advance}>
+          {text}
+          {proto?.platform==="mini" && page.id!=="screen-"+proto.destination &&
+            <span className="proto-follow" aria-hidden="true"><ArrowRight/></span>}
+        </button>;
+        if(interactive&&field)return <input key={o.id} style={style} className="ld-object ld-text" data-component="input"
+          autoComplete="off" placeholder={text} aria-label={text} maxLength={100} value={interactive.values.get(slot)??""}
+          onChange={e=>interactive.set(slot,e.target.value)}/>;
+        const content=interactive && proto?.layout==="list" && o.binding ? interactive.values.get(o.binding)||text : text;
         return (
           <div
+            data-component={o.component}
             key={o.id}
-            id={generated && !thumbnail ? page.id+"-"+o.id : undefined}
-            data-target={thumbnail ? undefined : o.id}
+            id={generated && !passive ? page.id+"-"+o.id : undefined}
+            data-target={passive ? undefined : o.id}
             data-slide-object={o.id}
             data-artifact-part={targets?.get(o.id)?.part}
             data-artifact-label={targets?.label(o.id,english)}
@@ -269,10 +315,10 @@ export function SlideCanvas({
             data-font-family={v.fontFamily ?? ""}
             className={`ld-object${placeholder ? " ld-picture-slot" : ""} ld-${o.type}${isSelected ? " selected" : ""}${highlighted ? " highlighted" : ""}${!thumbnail && busy?.includes(o.id) ? " busy" : ""}`}
             style={style}
-            role={thumbnail || placeholder ? undefined : "button"}
-            tabIndex={thumbnail || placeholder ? undefined : 0}
-            aria-label={thumbnail ? undefined : o.label}
-            aria-pressed={thumbnail || placeholder ? undefined : isSelected}
+            role={passive || placeholder ? undefined : "button"}
+            tabIndex={passive || placeholder ? undefined : 0}
+            aria-label={passive ? undefined : o.label}
+            aria-pressed={passive || placeholder ? undefined : isSelected}
             onPointerEnter={() => onHover?.(o.id)}
             onClick={placeholder ? undefined : (e) => onSelect?.(o.id, e.shiftKey || e.metaKey || e.ctrlKey)}
             onKeyDown={placeholder ? undefined : (e) => {
@@ -283,14 +329,20 @@ export function SlideCanvas({
             }}
           >
             {o.type === "text" ? (
-              Tag === "li" ? <ul><li>{text}</li></ul> : <Tag>{text}</Tag>
+              Tag === "li" ? <ul><li>{text}</li></ul> : <Tag>{content}</Tag>
             ) : o.type === "image" ? (
               placeholder ? renderPictureChip?.(o.id) : <ProductArtwork object={o} />
             ) : o.type === "icon" ? (
               <div className="ld-badge" style={{borderRadius:radius}}>
-                <Icon size="50%" strokeWidth={v["stroke-width"] ?? 1.5} />
+                {o.id==="brand-mark" && v.text==="品牌标志" ?
+                  <svg viewBox="0 0 32 32" aria-hidden="true" fill="currentColor">
+                    <path fillRule="evenodd" d={proto?.mark || "M2 16L16 2L30 16L16 30ZM10 16L16 22L22 16L16 10Z"}/>
+                  </svg> : <Icon size="50%" strokeWidth={v["stroke-width"] ?? 1.5} />}
               </div>
             ) : null}
+            {button && onFollow && <span className="proto-follow" aria-hidden="true"
+              title={english?"Go to linked screen":"前往关联页面"}
+              onClick={e=>{e.stopPropagation();onFollow()}}><ArrowRight/></span>}
           </div>
         );
       })}

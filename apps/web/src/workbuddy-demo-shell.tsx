@@ -7,14 +7,15 @@ import {
   X,
   FileText,
   LayoutTemplate,
-  ImagePlus,
+  PanelsTopLeft,
 } from "lucide-react";
 import { presentationPrompt } from "./workbuddy-demo-samples";
 import { uiText } from "./i18n";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import type {
-  DemoState,
-  DemoDraft,
+import {
+  isPersonalTask,
+  type DemoState,
+  type DemoDraft,
 } from "../../../packages/core/workbuddy-demo-state";
 const sampleItems = [
   { key: "prompt", label: "新任务 · Prompt 转 Chip" },
@@ -63,7 +64,7 @@ export function XiaoyiSidebar({
   const query = search.trim().toLowerCase();
   const matches = (d: DemoDraft, label = "") =>
     !query || [label, d.title, d.text, d.requests[0]?.text].some(text => text?.toLowerCase().includes(query));
-  const tasks = state.drafts.filter(d => !d.sample);
+  const tasks = state.drafts.filter(isPersonalTask);
   const samples = sampleItems.flatMap(({key, label}) => {
     const item = state.drafts.find(d => d.sample === key);
     return item && matches(item, uiText(label)) ? [{item, label}] : [];
@@ -145,7 +146,7 @@ export function XiaoyiSidebar({
                   disabled={disabled}
                 >
                   <span>
-                    {d.title || (d.text.trim() || d.requests[0]?.text?.trim() || "").slice(
+                    {d.title || (d.text.trim() || d.requests[0]?.text?.trim() || d.materials[0]?.name || d.pendingPhotos[0]?.name || d.captures?.[0]?.name || "").slice(
                       0,
                       24,
                     ) || uiText("新建任务")}
@@ -375,7 +376,7 @@ export function XiaoyiHome({
               prompt: presentationPrompt,
               Icon: LayoutTemplate,
             },
-            { label: "图片生成", prompt: "帮我生成一张图片", Icon: ImagePlus },
+            { label: "Web / 小程序", prompt: "帮我设计一个交互原型，", Icon: PanelsTopLeft },
           ].map(({ label, prompt, Icon }) => (
             <button key={label} onClick={() => onPrompt(prompt)}>
               <Icon size={16} />

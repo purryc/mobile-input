@@ -54,6 +54,9 @@ export type SlideRevision = {
   at: number;
 };
 export type SlideObject = {
+  canvasWidth?: number;
+  binding?: string;
+  component?: "heading" | "detail" | "button" | "input";
   id: string;
   role: SlideRole;
   label: string;
@@ -68,7 +71,9 @@ export type SlideObject = {
   version: number;
 };
 export type SlideRegion = { id: string; label: string; aliases: string[]; primary: string; objectIds: string[]; surface?: boolean };
-export type LiveSlide = { id: string; name: string; objects: SlideObject[]; regions?: SlideRegion[]; theme?: "dark-product" | "generated" };
+export type LiveSlide = {
+  prototype?: {panels:SlideBox[]; palette?:string; mark?:string} & Pick<import("./workbuddy-prototype").PrototypeScreen, "layout"|"destination"> & Pick<import("./workbuddy-prototype").Prototype,"platform"|"accent">;
+  id: string; name: string; objects: SlideObject[]; regions?: SlideRegion[]; theme?: "dark-product" | "generated" };
 export type DeckMessage = {
   id: string;
   role: "user" | "assistant";
@@ -406,6 +411,7 @@ export type SlideIntent = {
   stylePatch?: Pick<Partial<SlideValue>, "color" | "fontFamily">;
 };
 export function slideComponentType(object: SlideObject): ArtifactPart {
+  if (object.component) return object.component;
   if (object.role === "flow") return "flow";
   if (object.type !== "text") return object.type;
   if (/^(?:scene|step)-title/.test(object.id) || (object.id === "body" && object.groupId === "scene1")) return "heading";
@@ -539,7 +545,7 @@ function resolveSingleIntent(
   const text = raw.trim();
   const { operation, replacement, literal } = splitInstruction(text);
   const namedParameter = readParameter(operation);
-  const parameter = namedParameter ?? (!literal && replacement && /^(?:半透明|透明度|圆角|字号|角度|字间距|线宽|尺寸)\s*(?:\d|$)/.test(replacement)
+  const parameter = namedParameter ?? (!literal && replacement && /^(?:(?:再|更|稍微)*(?:透明|透|淡|圆润?)(?:一?点点?|一?些)?$|(?:半透明|透明度|圆角|字号|角度|字间距|线宽|尺寸)\s*(?:\d|$))/.test(replacement)
     ? readParameter(operation + replacement) : undefined);
   const named = operation.match(pagePattern);
   const current =
@@ -590,6 +596,8 @@ function resolveSingleIntent(
   const wantsScan = /文档扫描|扫描(?:一[下张份])?(?:纸上)?的?(?:手[绘写画]的?)?流程|扫一下.*流程|重扫|重新扫描/.test(command)
     || /(?:加|插入|放|导入|扫|拍|换).*手[绘写画](?:的)?(?:业务)?流程/.test(command)
     || /^(?:我的)?手[绘写画]的?流程图?[。！]?$/.test(clean);
+  if (page.prototype && (wantsScan || newPage || requestsDrawing(text) || /画一下|手绘|草图|布局|sketch|layout/i.test(operation)))
+    return {...base,kind:"wait",value:"原型支持修改现有组件，请选择要调整的对象"};
   if ((wantsScan || newPage) && /不要|不用|取消|别加|别扫|[?？]|怎么|如何/.test(command))
     return {...base, kind:"wait", value:"请确认是否新增页面或扫描流程图"};
   if (!deleting) {
@@ -765,7 +773,7 @@ function resolveSingleIntent(
     return { ...base, key: ownerKey(page.id, "background"), kind: "sketch" };
   if (
     /截图|截屏|screenshot|capture/i.test(operation) ||
-    (object?.type === "image" && /换|改|替换|不对|错了|replace/i.test(text))
+    (object?.type === "image" && /换|改用|改成(?:这|那|另|一).{0,5}(?:图|照片)|不对|错了|replace/i.test(text))
   )
     return {
       ...base,
@@ -776,7 +784,7 @@ function resolveSingleIntent(
     return {
       ...base,
       kind: "wait",
-      value: "请选择要修改的对象，或说出标题、图片、第二行卖点",
+      value: page.prototype ? "请选择要修改的组件" : "请选择要修改的对象，或说出标题、图片、第二行卖点",
     };
   const value = replacement;
   if (object.type === "icon")

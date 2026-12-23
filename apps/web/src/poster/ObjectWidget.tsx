@@ -14,6 +14,7 @@ import { useObjectPanel } from "./useObjectPanel";
 export function ObjectWidget({
   target,
   groupTargets,
+  spot,
   status,
   paper,
   width,
@@ -34,6 +35,7 @@ export function ObjectWidget({
 }: {
   target: string;
   groupTargets?: string[];
+  spot?: { x: number; y: number };
   status?: string;
   paper: RefObject<HTMLDivElement | null>;
   width?: number;
@@ -69,7 +71,7 @@ export function ObjectWidget({
   const defaultWidth = Object.prototype.hasOwnProperty.call(widgetWidths, kind)
     ? widgetWidths[kind as keyof typeof widgetWidths]
     : widgetWidths.document;
-  const { compact, ...pos } = useObjectPanel(
+  const { compact, alignEnd, ...pos } = useObjectPanel(
     target,
     paper,
     root,
@@ -80,6 +82,7 @@ export function ObjectWidget({
     pinAnchor,
     historyAnchor,
     groupTargets,
+    spot,
   );
   return (
     <div
@@ -90,7 +93,7 @@ export function ObjectWidget({
       data-owner={target}
       data-open={open}
       data-compact={compact || undefined}
-      style={{ ...pos, transform: centered ? "translateY(-50%)" : undefined, visibility: hidden ? "hidden" : undefined }}
+      style={{ ...pos, alignItems: alignEnd ? "flex-end" : undefined, transform: centered ? "translateY(-50%)" : undefined, visibility: hidden ? "hidden" : undefined }}
     >
       {!historyAnchor && <div className="pe-object-chip-row">
         {triggerMode !== "none" && (

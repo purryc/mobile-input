@@ -2,19 +2,30 @@ import { useState, useLayoutEffect, type RefObject } from "react";
 
 type Bounds = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
 
-function placeBesideObject(area: DOMRect, box: Bounds, width: number, height: number, steps?: DOMRect) {
-  const gap = 8;
-  const x = (left: number) => Math.max(area.left + gap, Math.min(left, area.right - width - gap));
-  const y = (top: number) => Math.max(area.top + gap, Math.min(top, area.bottom - height - gap));
-  // Try both sides before moving vertically. Score the clamped rectangles,
-  // so a tight viewport can't push an otherwise valid position over the target.
+type Point = { x: number; y: number };
+
+function placeBesideObject(area: DOMRect, box: Bounds, width: number, height: number, steps?: DOMRect, point?: Point) {
+  const gap = 6;
+  const x = (left: number) => Math.max(area.left + 8, Math.min(left, area.right - width - 8));
+  const y = (top: number) => Math.max(area.top + 8, Math.min(top, area.bottom - height - 8));
+  // Only use the activation point if it belongs to the resolved object.
+  const pointed = point && point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
+  const at = pointed ? point : { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
+  const mid = x(at.x - width / 2);
+  const side = y(at.y - Math.min(height / 2, 18));
   const choices = [
-    { left: x(box.right + gap), top: y(box.top) },
-    { left: x(box.left - width - gap), top: y(box.top) },
-    { left: x(box.left), top: y(box.bottom + gap) },
-    { left: x(box.left), top: y(box.top - height - gap) },
+    { left: x(box.right + gap), top: side },
+    { left: x(box.left - width - gap), top: side },
+    { left: mid, top: y(box.bottom + gap) },
+    { left: mid, top: y(box.top - height - gap) },
   ];
-  if (steps) choices.push({ left: x(box.right + gap), top: y(steps.bottom + gap) });
+  if (steps) {
+    for (const left of [x(box.right + gap), x(box.left - width - gap)]) {
+      choices.push({left, top:y(steps.bottom + gap)});
+    }
+  }
+  const distance = ({left, top}: typeof choices[number]) =>
+    Math.hypot(Math.max(left-at.x,at.x-left-width,0),Math.max(top-at.y,at.y-top-height,0));
   function overlap({left, top}: typeof choices[number], rect: Bounds) {
     return Math.max(0, Math.min(left + width, rect.right + gap) - Math.max(left, rect.left - gap))
       * Math.max(0, Math.min(top + height, rect.bottom + gap) - Math.max(top, rect.top - gap));
@@ -22,19 +33,26 @@ function placeBesideObject(area: DOMRect, box: Bounds, width: number, height: nu
   const best = choices.reduce((a, b) => {
     const difference = overlap(a, box) - overlap(b, box);
     if (difference !== 0) return difference > 0 ? b : a;
-    return steps && overlap(a, steps) > overlap(b, steps) ? b : a;
+    if (steps && overlap(a, steps) !== overlap(b, steps))
+      return overlap(a, steps) > overlap(b, steps) ? b : a;
+    // Named targets have no pointer origin. Prefer a free side in that case.
+    if (!pointed) {
+      const onSide = ({left}: typeof a) => left + width <= box.left || left >= box.right;
+      if (onSide(a) !== onSide(b)) return onSide(a) ? a : b;
+    }
+    return distance(a) > distance(b) + 0.5 ? b : a;
   });
   // In a narrow split view, keep the object visible and scroll the controls
   // inside the larger vertical space instead of covering the object.
   if (overlap(best, box) > 0) {
-    const above = box.top - area.top - 2 * gap;
-    const below = area.bottom - box.bottom - 2 * gap;
+    const above = box.top - area.top - 8 - gap;
+    const below = area.bottom - box.bottom - 8 - gap;
     if (Math.max(above, below) >= 140) {
-      const top = below >= above ? box.bottom + gap : area.top + gap;
-      return { left: x(box.left), top, maxHeight: Math.max(above, below) };
+      const top = below >= above ? box.bottom + gap : area.top + 8;
+      return { left: mid, top, maxHeight: Math.max(above, below) };
     }
   }
-  return { ...best, maxHeight: area.bottom - gap - best.top };
+  return { ...best, alignEnd: best.left + width <= box.left, maxHeight: area.bottom - gap - best.top };
 }
 
 // The panel and target share stage coordinates, including when the sidebar changes.
@@ -49,9 +67,10 @@ export function useObjectPanel(
   pinAnchor = false,
   historyAnchor?: HTMLButtonElement,
   groupTargets?: string[],
+  spot?: Point,
 ) {
   const [pos, setPos] = useState<{
-    left: number; top: number; width: number; maxHeight: number; compact?: boolean;
+    left: number; top: number; width: number; maxHeight: number; compact?: boolean; alignEnd?: boolean;
   }>({
     left: 8,
     top: 8,
@@ -102,8 +121,14 @@ export function useObjectPanel(
       } : bounds();
       const right = target === "background" ? canvas.right : box.right;
       const rightSpace = Math.floor(area.right - right - 16);
+      // A closed chip can be much narrower than its panel. Measure the visible
+      // row so placing it on the left does not reserve an entire widget width.
+      const row = fitPanel && layoutKey==="false" && !centered
+        ? popup!.querySelector<HTMLElement>(".pe-object-chip-row") : null;
+      const chipWidth = row && row.childElementCount===1 && row.firstElementChild?.classList.contains("pe-object-chip-anchor")
+        ? Math.ceil(Math.max(row.scrollWidth, row.getBoundingClientRect().width)) : 0;
       const width = Math.min(
-        preferredWidth,
+        chipWidth || preferredWidth,
         area.width - 16,
         target === "product" && rightSpace >= 248 ? rightSpace : preferredWidth,
       );
@@ -120,20 +145,19 @@ export function useObjectPanel(
         return;
       }
       const floor = area.bottom - 8;
+      const body = popup!.querySelector(".pe-widget-body");
       const height = Math.min(
         fitPanel
           ? Math.max(
               popup!.scrollHeight,
-              (popup!.querySelector(".pe-widget-body")?.scrollHeight ?? 0) +
-                (popup!.firstElementChild?.getBoundingClientRect().height ??
-                  0) +
-                8,
+              body ? body.scrollHeight + (popup!.firstElementChild?.getBoundingClientRect().height ?? 0) + 8 : 0,
             )
           : popup!.scrollHeight || 240,
         floor - area.top - 12,
       );
       if (fitPanel && target !== "background") {
-        const placement = placeBesideObject(area, box, width, height, steps?.getBoundingClientRect());
+        const point = spot && {x: canvas.left + spot.x * canvas.width, y: canvas.top + spot.y * canvas.height};
+        const placement = placeBesideObject(area, box, width, height, steps?.getBoundingClientRect(), point);
         // Parameter panels repeat the name and value in their own controls.
         // Drop the redundant chip before clipping the actual controls.
         const compact = pinAnchor && height > placement.maxHeight;
@@ -170,6 +194,7 @@ export function useObjectPanel(
     const observer = new ResizeObserver(layout);
     observer.observe(stage);
     observer.observe(popup);
+    if (popup.firstElementChild) observer.observe(popup.firstElementChild);
     observer.observe(host);
     observer.observe(anchor!);
     members.forEach(node => observer.observe(node));
@@ -182,6 +207,6 @@ export function useObjectPanel(
       window.removeEventListener("resize", layout);
       window.removeEventListener("scroll", layout, true);
     };
-  }, [target, preferredWidth, layoutKey, paper, panel, fitPanel, centered, pinAnchor, historyAnchor, groupTargets]);
+  }, [target, preferredWidth, layoutKey, paper, panel, fitPanel, centered, pinAnchor, historyAnchor, groupTargets, spot]);
   return pos;
 }

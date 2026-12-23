@@ -579,3 +579,27 @@ test("a pending document command stays with its original block after a source re
   await expect(original).toHaveCSS("color","rgb(40, 120, 212)");
   await expect(second).not.toHaveCSS("color","rgb(40, 120, 212)");
 });
+
+test("GPT document rewrite uses the existing object ID and undo without a second generation",async({page})=>{
+  let generations=0;
+  await page.route("**/api/workbuddy-demo/generate",route=>{generations++;return result(route,["document"])});
+  await page.route("**/api/workbuddy-demo/interpret",async route=>{
+    const request=route.request().postDataJSON();
+    expect(request.artifact).toBe("document");
+    const target=request.targets.findIndex((t:any)=>t.label==="正文 2");
+    await route.fulfill({json:{route:"edit",actions:[{target,kind:"text",value:"备齐材料"}]}});
+  });
+  await page.goto("/");
+  await editor(page).fill("生成一份发布方案");
+  await send(page);
+  const last=page.locator(".wb-markdown-direct p").last();
+  await expect(last).toHaveText("准备发布材料。");
+  const id=await last.getAttribute("data-target");
+  await editor(page).fill("请把最后一段压缩到四个字以内");
+  await send(page);
+  await expect(last).toHaveText("备齐材料");
+  await expect(last).toHaveAttribute("data-target",id!);
+  await page.getByRole("button",{name:"撤销成果编辑"}).click();
+  await expect(last).toHaveText("准备发布材料。");
+  expect(generations).toBe(1);
+});

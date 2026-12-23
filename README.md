@@ -4,7 +4,7 @@
 
 [产品需求简报 PRB](docs/xiaoyi-work-prb.md) · [完整功能规格与验收](docs/xiaoyi-work-specification.md) · [HTML 对象定位](docs/xiaoyi-work-artifact-labels.md) · [PPT 示例与台词](docs/xiaoyi-work-ppt-live.md)
 
-在 `codex/xiaoyi-poster-editor` 分支运行 `npm ci`，再运行 `npm run dev:workbuddy-demo -- --host 127.0.0.1 --port 5209 --strictPort`。打开[本地首页](http://127.0.0.1:5209/)，从「新任务 · Prompt 转 Chip」体验输入控件，或选择「编辑产品演示 PPT」试用五页画布。真实生成需要服务端 Gemini 配置。
+在 `codex/xiaoyi-poster-editor` 分支运行 `npm ci`，再运行 `npm run dev:workbuddy-demo -- --host 127.0.0.1 --port 5209 --strictPort`。打开[本地首页](http://127.0.0.1:5209/)，从「新任务 · Prompt 转 Chip」体验输入控件，或选择「编辑产品演示 PPT」试用五页画布。首页输入「做一个咖啡馆预约小程序，包含选店、填写预约信息和预约结果」可直接进入原型 Live Edit。Web 使用横版，小程序使用竖版和页面地图。编辑时点选组件，小程序主按钮右端箭头可以跳转。点「预览」可试填和提交模拟表单。画布 Live 和按住空格使用 GPT-Live 1.2 进行静默听写，PPT、原型和文档提交后用 Decisions API（GPT-6 Luna）定位对象、选择已有动作。首页 PPT、原型和文档生成、自由改写与复杂解析使用 GPT-6.3 Astra。可设置环境变量 `OPENAI_API_KEY`，或在仓库根目录已忽略的 `.env.local` 中用 `WORKBUDDY_OPENAI_KEY_FILE` 指向仓库外仅含一把密钥的文件。输入润色和原型内的摄影配图使用 Gemini（服务端 `GOOGLE_API_KEY`）。配图不可用时自动使用本地主题 SVG，用户也可指定矢量插画或无图。图片可用作参考材料，新建成果不含独立图片和海报。
 
 [控件库、小艺 Work 与 Mobile Input 的更新入口、版本升级和回退](docs/shared-controls-maintenance.md)
 

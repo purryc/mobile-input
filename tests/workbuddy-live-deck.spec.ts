@@ -199,7 +199,7 @@ test("canvas controls stay left of a right-hand product and clear of the target 
     await expect.poll(async () => {
       const object = (await item(page, "product").boundingBox())!;
       const panel = (await pair.boundingBox())!;
-      if (panel.x + panel.width <= object.x - 7) return true;
+      if (Math.abs(object.x - panel.x - panel.width - 6) < 0.5) return true;
       return width < 1280 && (panel.y + panel.height <= object.y || panel.y >= object.y + object.height);
     }).toBe(true);
   }
@@ -777,12 +777,12 @@ test("color popup remains below its chip and inside viewport on resize and chat 
   });
 });
 
-test("real product PDF is adopted through the local Gemini service", async ({
+test("real product PDF is adopted through the local GPT service", async ({
   page,
 }) => {
   test.skip(
     process.env.LIVE_DECK_REAL_FILE !== "1",
-    "Explicit opt-in for a real local Gemini request",
+    "Explicit opt-in for a real local GPT request",
   );
   test.setTimeout(120000);
   await open(page);
@@ -1186,11 +1186,13 @@ async function twoActions(page: Page, live: boolean) {
     await expect(steps).toHaveCount(count);
     await say(page,[prompt]);
   } else await type(page,prompt);
-  await openCanvasChip(page);
+  // Capture the pending title row before clicking the screenshot chip.
+  // Opening a widget can legitimately take longer than the edit.
   const first = steps.nth(count), second = steps.nth(count+1);
   await page.waitForFunction(n => document.querySelectorAll(".ld-steps li")[n]?.getAttribute("data-state")==="waiting",count,{timeout:3000});
   await expect(steps).toHaveCount(count+2);
   const before = await first.elementHandle();
+  await openCanvasChip(page);
   await expect(second).toContainText("等待截图");
   await expect(first).toHaveAttribute("data-state","done");
   expect(await before!.evaluate(node => node.isConnected)).toBe(true);
@@ -2339,4 +2341,343 @@ test("PPT labels use model order even with reordered DOM, then renumber by survi
   await say(page,["数据一改成红色"]);
   await expect(second).toHaveCSS("color","rgb(201, 42, 42)");
   await expect(item(page,"stat3")).not.toHaveCSS("color","rgb(201, 42, 42)");
+});
+
+test("Live submits only final speech to GPT and preserves local chip values and page ownership", async ({page})=>{
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>release=resolve);
+  const calls:any[]=[];
+  await page.route("**/api/workbuddy-demo/interpret",async route=>{
+    const request=route.request().postDataJSON();
+    const target=request.targets.findIndex((v:any)=>v.label==="主标题");
+    calls.push(request);
+    const text = calls.length===1;
+    if(text) await gate;
+    await route.fulfill({json:{route:"edit",actions:[{target,kind:text?"text":"color",value:text?"移动工作台":"#FF0000"}]}});
+  });
+  await open(page);
+  await page.getByRole("switch",{name:"开启 Live"}).click();
+  await item(page,"title").hover();
+  await say(page,["这句话"],[false]);
+  expect(calls).toHaveLength(0);
+  await say(page,["这句话帮我换种说法"]);
+  await expect.poll(()=>calls.length).toBe(1);
+  expect(calls[0].targets.filter((t:any)=>t.selected).map((t:any)=>t.label)).toEqual(["主标题"]);
+  expect(JSON.stringify(calls[0])).not.toContain("data:image");
+  await go(page,2);
+  release();
+  await expect(page.locator(".ld-steps")).toContainText("P1");
+  await expect(item(page,"title")).not.toHaveAttribute("data-value","移动工作台");
+  await go(page,1);
+  await expect(item(page,"title")).toHaveAttribute("data-value","移动工作台");
+  await type(page,"主标题改成红色");
+  await expect(item(page,"title")).toHaveAttribute("data-color","#C92A2A");
+  await expect(page.locator(".pe-widget-pair")).toHaveAttribute("data-open","false");
+  expect(calls).toHaveLength(2);
+});
+
+test("PPT Live receives only user deltas, scopes recommendations, and releases the mic", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    // No browser dictation. Use a silent audio track instead of a physical mic.
+    w.SpeechRecognition = w.webkitSpeechRecognition = undefined;
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = new AudioContext().createMediaStreamDestination().stream;
+      w.track = stream.getAudioTracks()[0];
+      return stream;
+    };
+    w.emit = (
+      delta: string,
+      event_id: string,
+      type = "session.input_transcript.delta",
+    ) =>
+      w.channel.onmessage({ data: JSON.stringify({ type, delta, event_id }) });
+    w.RTCPeerConnection = class {
+      iceGatheringState = "complete";
+      localDescription = { sdp: "test-offer" };
+      addTrack() {}
+      createDataChannel() {
+        return (w.channel = {
+          readyState: "open",
+          close() {},
+          send(data: string) {
+            w.lastEvent = JSON.parse(data).type;
+            w.emit("", "", "session.closed");
+          },
+        });
+      }
+      async createOffer() {
+        return this.localDescription;
+      }
+      async setLocalDescription() {}
+      async setRemoteDescription() {
+        w.emit("", "", "session.started");
+      }
+      close() {}
+    };
+  });
+  const calls: any[] = [];
+  await page.route("**/api/workbuddy-demo/live-session", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ sdp: "test-offer" });
+    await route.fulfill({ json: { sdp: "test-answer" } });
+  });
+  await page.route("**/api/workbuddy-demo/interpret", async (route) => {
+    const request = route.request().postDataJSON();
+    calls.push(request);
+    if (!request.voice)
+      return route.fulfill({ json: { route: "native", actions: [] } });
+    if (request.text.includes("重量")) {
+      const target = request.targets.findIndex((t: any) =>
+        t.text.includes("1.16"),
+      );
+      return route.fulfill({
+        json: {
+          route: "native",target,
+          actions: [],
+        },
+      });
+    }
+    const target = request.targets.findIndex((t: any) => t.selected);
+    await route.fulfill({
+      json: { route: "edit", actions: [{ kind: "字间距", value: "", target }] },
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "编辑产品演示 PPT", exact: true })
+    .click();
+  await page.getByRole("switch", { name: "开启 Live" }).click();
+  await expect(page.locator(".ld-live-label")).toContainText("收音中");
+  await item(page, "title").hover();
+  await page.evaluate(() => {
+    const emit = (window as any).emit;
+    emit("删除主标题", "o", "session.output_transcript.delta");
+    emit("字太挤了", "a");
+    emit("字太挤了", "a");
+  });
+  await expect(field(page)).toHaveValue("字太挤了");
+  await item(page, "product").hover();
+  await page.waitForTimeout(950);
+  expect(calls).toHaveLength(0);
+  await page.evaluate(() => (window as any).emit("我来调。", "b"));
+  await expect(page.locator(".pe-object-chip-anchor")).toContainText("间距");
+  await expect(page.locator(".pe-widget-pair")).toHaveAttribute(
+    "data-open",
+    "false",
+  );
+  expect(calls).toHaveLength(1);
+  expect(calls[0].voice).toBe(true);
+  expect(calls[0].text).toBe("字太挤了我来调。");
+  expect(
+    calls[0].targets.filter((t: any) => t.selected).map((t: any) => t.label),
+  ).toEqual(["主标题"]);
+  await item(page, "title").hover();
+  const titleColor = await item(page, "title").evaluate(
+    (el) => getComputedStyle(el).color,
+  );
+  await page.evaluate(() =>
+    (window as any).emit("把讲重量的那个数字改成红色。", "weight"),
+  );
+  await expect(item(page, "stat3")).toHaveCSS("color", "rgb(201, 42, 42)");
+  await expect(item(page, "title")).toHaveCSS("color", titleColor);
+  await page.evaluate(() => {
+    (window as any).emit("改为蓝色。", "c");
+    window.dispatchEvent(new Event("blur"));
+  });
+  await expect(field(page)).toHaveValue("改为蓝色。");
+  expect(
+    await page.evaluate(() => [
+      (window as any).track.readyState,
+      (window as any).lastEvent,
+    ]),
+  ).toEqual(["ended", "session.close"]);
+  await page.waitForTimeout(900);
+  expect(calls).toHaveLength(2);
+  await type(page, "主标题改成红色");
+  await expect.poll(() => calls.length).toBe(3);
+  expect(calls[2].voice).toBeUndefined();
+});
+
+for(const platform of ["web","mini"])test("generated "+platform+" prototype shares Live targets, history and isolated interactive preview",async({page})=>{
+  await installVoice(page);
+  const choice={label:"湖畔店",detail:"近公园",binding:"store",icon:"coffee"};
+  const prototype={platform,brand:"小树咖啡",accent:"#176859",screens:[
+    {title:"选择门店",subtitle:"咖啡时光",layout:"cards",action:"下一步",destination:2,items:[choice,{...choice,label:"朝阳店"}]},
+    {title:"填写信息",subtitle:"店内预约",layout:"form",action:"预约",destination:3,items:[{...choice,label:"姓名",detail:"您的称呼",binding:"name"},{...choice,label:"时间",detail:"您的时间",binding:"time"}]},
+    {title:"预约信息",subtitle:"到店前核对",layout:"list",action:"回首页",destination:1,items:[{...choice,label:"门店",detail:"待选"},{...choice,label:"称呼",detail:"待填",binding:"name"}]},
+  ]};
+  await page.route("**/api/workbuddy-demo/generate",r=>r.fulfill({contentType:"application/x-ndjson",body:JSON.stringify({artifact:{id:"test-prototype",kind:"prototype",model:"test",title:"门店预约",prototype}})+'\n{"done":true}\n'}));
+  await page.goto("/");
+  await expect(page.getByRole("button",{name:"图片生成"})).toHaveCount(0);
+  await page.getByRole("button",{name:"Web / 小程序"}).click();
+  await page.getByRole("textbox",{name:"小艺Work 任务输入"}).fill("做一个"+(platform==="mini"?"小程序":"网站")+"预约原型");
+  await page.getByRole("button",{name:"发送请求",exact:true}).click();
+  const bar=page.getByRole("textbox",{name:"原型修改要求"});
+  const submit=async(text:string)=>{await bar.fill(text);await bar.press("Enter")};
+  await expect(bar).toBeVisible();
+  if(platform==="mini"){
+    await expect(page.locator(".ld-thumbnails,.ld-page-nav")).toHaveCount(0);
+    await expect(page.locator(".proto-map button")).toHaveCount(3);
+    await expect(page.locator('.proto-map [aria-current="page"]')).toHaveText("选择门店");
+  }else await expect(page.locator(".ld-thumbnails .ld-paper")).toHaveCount(3);
+  await expect(item(page,"product").locator("img")).toHaveAttribute("src",/^data:image\/svg/);
+  await expect(item(page,"brand-mark").locator("svg path")).toHaveCount(1);
+  const action=item(page,"action");
+  await page.locator(".ld-live").click();
+  await action.hover();
+  await expect(page.locator(".artifact-hover-label")).toHaveText("按钮");
+  await say(page,["这个改成红色。"]);
+  await expect(action).toHaveAttribute("data-color","#C92A2A");
+  await page.locator(".ld-live").click();
+  await openCanvasChip(page);
+  await page.keyboard.press("Escape");
+  await page.locator(".ld-stage").click({position:{x:1,y:2}});
+  await expect(page.locator(".pe-widget-pair, .ld-paper-host .selected")).toHaveCount(0);
+  await expect(action).toHaveAttribute("data-color","#C92A2A");
+  await action.click();
+  await submit("按钮文字改为去预约");
+  await expect(action).toHaveText("去预约");
+  await submit("按钮圆角改为20");
+  await expect(action).toHaveAttribute("style",/border-radius: (5\.555|1\.562)/);
+  if(platform==="mini"){
+    await action.locator(".proto-follow").click();
+    await expect(page.locator('.proto-map [aria-current="page"]')).toHaveText("填写信息");
+  }else await go(page,2);
+  await item(page,"detail-2").hover();
+  await expect(page.locator(".artifact-hover-label")).toHaveText("输入框 2");
+  await submit("输入框 2 改为几点到店");
+  await expect(item(page,"detail-2")).toHaveText("几点到店");
+  await expect(item(page,"detail-1")).toHaveText("您的称呼");
+  await page.getByRole("button",{name:"撤销第2页输入框 2"}).click();
+  await expect(item(page,"detail-2")).toHaveText("您的时间");
+  await page.getByRole("button",{name:"重做第2页输入框 2"}).click();
+  await expect(item(page,"detail-2")).toHaveText("几点到店");
+  await page.reload();
+  await expect(item(page,"detail-2")).toHaveText("几点到店");
+  if(platform==="mini")await page.locator(".proto-map").getByRole("button",{name:"选择门店"}).click();
+  else await go(page,1);
+  await page.locator(".proto-play").click();
+  const dialog=page.getByRole("dialog",{name:"原型预览"});
+  if(platform==="mini")await expect(dialog.locator("header span")).toHaveText("交互预览");
+  await dialog.getByRole("button",{name:"朝阳店"}).click();
+  await dialog.getByRole("button",{name:"去预约"}).click();
+  await dialog.getByPlaceholder("您的称呼").fill("试填姓名");
+  await dialog.getByRole("button",{name:"预约",exact:true}).click();
+  await expect(dialog).toContainText("朝阳店");
+  await expect(dialog).toContainText("试填姓名");
+  await dialog.getByRole("button",{name:"返回编辑"}).click();
+  await expect(action).toHaveText("去预约");
+  await expect(page.locator(".ld-editor")).not.toContainText("试填姓名");
+  await page.setViewportSize({width:780,height:740});
+  await expect(page.locator(".ld-paper-host")).toBeInViewport({ratio:.99});
+  await expect(bar).toBeInViewport();
+});
+
+test("an earlier semantic response cannot switch away from the next unfinished draft", async ({page})=>{
+  await open(page);
+  let release!:()=>void;
+  const hold=new Promise<void>(resolve=>release=resolve);
+  await page.route("**/api/workbuddy-demo/interpret",async route=>{
+    await hold;
+    await route.fulfill({json:{route:"offline"}});
+  });
+  const request=page.waitForRequest("**/api/workbuddy-demo/interpret");
+  await type(page,"主标题改为红色");
+  await request;
+  await field(page).fill("副标题改为春季新品");
+  release();
+  await expect(item(page,"title")).toHaveAttribute("data-color","#C92A2A");
+  await expect(field(page)).toHaveValue("副标题改为春季新品");
+  await field(page).press("Enter");
+  await expect(page.locator('.ld-paper-host [data-role=subtitle]')).toHaveAttribute("data-value","春季新品");
+});
+
+test("pointed qualitative opacity keeps a close chip and a separate adjustable panel", async ({page})=>{
+  await open(page);
+  const image=item(page,"product");
+  const pair=page.locator(".pe-widget-pair");
+  const chip=pair.locator(".pe-object-chip-anchor");
+  const checkGap=async (selector:string)=>{
+    await expect.poll(async()=>page.evaluate(sel=>{
+      const box=document.querySelector('.ld-paper-host [data-target="product"]')!.getBoundingClientRect();
+      const popup=document.querySelector(sel)!.getBoundingClientRect();
+      return Math.max(box.left-popup.right,popup.left-box.right,box.top-popup.bottom,popup.top-box.bottom);
+    },selector)).toBeCloseTo(6,0);
+  };
+  await page.locator(".ld-live").click();
+  await image.hover({position:{x:8,y:90}});
+  await say(page,["改透明一点。"]);
+  await expect(chip).toContainText("透明度");
+  await expect(image).toHaveCSS("opacity","1");
+  await expect(pair).toHaveAttribute("data-owner","product");
+  await checkGap(".pe-object-chip-anchor");
+  await openCanvasChip(page);
+  const slider=pair.locator('[data-parameter="opacity"]');
+  await expect(slider).toBeVisible();
+  await checkGap(".pe-widget-pair");
+  await slider.getByRole("spinbutton").fill("70");
+  await slider.getByRole("button",{name:"确认"}).click();
+  await expect(image).toHaveCSS("opacity","0.7");
+  await expect(chip).toContainText("70%");
+  await page.locator(".ld-live").click();
+  await type(page,"图片再透明一点");
+  await expect(chip).toContainText("70%");
+  await expect(page.locator(".ld-steps li[data-state=done]")).toHaveCount(1);
+  await expect(page.locator(".ld-steps")).not.toContainText("截图");
+});
+
+test("blank clicks dismiss selected objects and chips without committing a preview or stopping Live", async ({page})=>{
+  await open(page);
+  const host=page.locator(".ld-paper-host");
+  const blank=()=>host.click({position:{x:10,y:10}});
+  const margin=()=>page.locator(".ld-stage").click({position:{x:1,y:2}});
+  const pair=page.locator(".pe-widget-pair");
+  const cleared=async()=>{
+    await expect(host.locator(".selected, .highlighted")).toHaveCount(0);
+    await expect(host.locator(".artifact-hover-label")).toBeHidden();
+    await expect(pair).toHaveCount(0);
+  };
+  await type(page,"主标题改为红色");
+  await expect(pair).toHaveAttribute("data-open","false");
+  await field(page).click();
+  await expect(pair).toBeVisible();
+  await blank();
+  await cleared();
+  await expect(item(page,"title")).toHaveAttribute("data-color","#C92A2A");
+  await expect(page.locator(".ld-steps li[data-state=done]")).toHaveCount(1);
+  await blank();
+  await expect(item(page,"background")).toHaveAttribute("aria-pressed","true");
+  await margin();
+  await cleared();
+  await page.locator(".ld-steps .ld-step-value").click();
+  await expect(pair.locator(".pe-widget-body")).toBeVisible();
+  await margin();
+  await cleared();
+  await item(page,"product").click();
+  await type(page,"改透明一点");
+  await openCanvasChip(page);
+  await pair.getByRole("spinbutton").fill("55");
+  await expect(item(page,"product")).toHaveCSS("opacity","0.55");
+  await margin();
+  await cleared();
+  await expect(item(page,"product")).toHaveCSS("opacity","1");
+  await type(page,"调整主标题的字号、间距和颜色");
+  await expect(pair.locator("button")).toHaveCount(3);
+  await blank();
+  await cleared();
+  await expect(page.locator(".ld-steps li[data-state=waiting]")).toHaveCount(0);
+  await item(page,"title").click();
+  await item(page,"subtitle").click({modifiers:["Shift"]});
+  await expect(host.locator(".selected")).toHaveCount(2);
+  await blank();
+  await cleared();
+  await page.locator(".ld-live").click();
+  await item(page,"product").hover();
+  await say(page,["改透明一点。"]);
+  await expect(pair).toBeVisible();
+  await blank();
+  await cleared();
+  await expect(page.getByRole("switch",{name:"关闭 Live"})).toBeVisible();
 });

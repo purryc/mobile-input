@@ -1,3 +1,4 @@
+import { documentSemantics } from "./workbuddy-semantic";
 import { displayFont } from "../../../packages/core/poster-adjustments";
 import {controlLabel,valueLabel} from "../../../packages/core/workbuddy-demo-controls";
 import {CaptureTile} from "@mobile-input/controls";
@@ -33,7 +34,7 @@ import "./workbuddy-file-browser.css";
 import "./workbuddy-direct-editor.css";
 import "./workbuddy-demo-results.css";
 
-const labels = { slides: "网页演示", document: "文档", image: "图片" };
+const labels = { prototype:"交互原型", slides: "网页演示", document: "文档", image: "图片" };
 const layoutNames = [
   "封面",
   "左图右文",
@@ -45,7 +46,7 @@ const layoutNames = [
 function FileIcon({ kind }: { kind: DemoArtifact["kind"] }) {
   const Icon =
     kind === "slides"
-      ? I.Presentation
+      ? I.Presentation : kind === "prototype" ? I.PanelsTopLeft
       : kind === "image"
         ? I.Image
         : I.FileText;
@@ -170,6 +171,7 @@ function Slide({
   );
 }
 function artifactBody(artifact: DemoArtifact): DemoOutput {
+  if (artifact.kind === "prototype") return {kind:"prototype",prototype:artifact.prototype};
   if (artifact.kind === "slides")
     return { kind: "slides", deck: artifact.deck };
   if (artifact.kind === "document")
@@ -242,6 +244,7 @@ async function download(artifact: DemoArtifact, materials: DemoMaterial[]) {
     );
     return;
   }
+  if (artifact.kind === "prototype") return;
   const photos = new Map(
     await Promise.all(
       materials
@@ -370,7 +373,7 @@ function Markdown({
 }
 export type ArtifactCommand = {
   capture: () => DocumentBinding | undefined;
-  submit: (text:string, binding?:DocumentBinding) => boolean;
+  submit: (text:string, binding?:DocumentBinding) => Promise<boolean | "cancel">;
 };
 type CommandRef = {current: ArtifactCommand | null};
 function ArtifactEditor({
@@ -399,17 +402,33 @@ function ArtifactEditor({
   const hovered = useRef<string | undefined>(undefined);
   const [selectedId, setSelectedId] = useState<string>();
   const documentRoot = useRef<HTMLDivElement>(null);
+  const semanticJob = useRef<AbortController | undefined>(undefined);
+  useLayoutEffect(() => () => semanticJob.current?.abort(), [artifact]);
   useLayoutEffect(() => {
     const capture = () => artifact.kind === "document" ? {
       targets: documentTargets(artifact),
       pointedId: source ? undefined : hovered.current ?? selectedId,
     } : undefined;
-    commandRef.current = {capture, submit(raw, binding = capture()) {
+    commandRef.current = {capture, async submit(raw, binding = capture()) {
       if (binding && binding.targets.scope !== artifact.id) {
         setError("已切换成果，请重新指定修改对象");
         return true;
       }
-      const edit = editResultByName(artifact, raw, binding);
+      let edit;
+      if (artifact.kind==="document" && binding) {
+        semanticJob.current?.abort();
+        const job = new AbortController();
+        semanticJob.current = job;
+        setError("正在理解…");
+        try {
+          edit = await documentSemantics(artifact,raw,binding,job.signal);
+        } catch (e) {
+          if (!job.signal.aborted) setError(e instanceof Error && e.message.startsWith("请") ? e.message : "GPT 解析失败，请重试");
+          return "cancel";
+        }
+        if (job.signal.aborted) return "cancel";
+        setError("");
+      } else edit = editResultByName(artifact,raw,binding);
       if (!edit) return false;
       setError("error" in edit ? edit.error : "");
       if ("locate" in edit) {
@@ -871,7 +890,7 @@ export function DemoTaskView({
                         {a.title}
                         <small>
                           {uiText(labels[a.kind])} ·{" "}
-                          {a.kind === "slides"
+                          {a.kind === "slides" || a.kind === "prototype"
                             ? "HTML"
                             : a.kind === "document"
                               ? "Markdown"
@@ -921,7 +940,7 @@ export function DemoTaskView({
             {chosen.artifact.liveDeck?.source === "generated" ? (
               <div className="wbf-document">
                 <div className="wbf-file-meta">
-                  <span><FileIcon kind="slides"/><b>{chosen.artifact.title}</b></span>
+                  <span><FileIcon kind={chosen.artifact.kind}/><b>{chosen.artifact.title}</b></span>
                   <button disabled={chosen.request.status==="running"}
                     onClick={()=>onOpenLive(chosen.request.id,chosen.artifact.id)}>
                     <I.Pencil size={16}/>Live Edit

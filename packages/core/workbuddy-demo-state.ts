@@ -75,6 +75,15 @@ export const newDemoDraft = (): DemoDraft => ({
   sketches: {},
   requests: [],
 });
+// The composer needs an owner even before there is a task to display.
+export function isPersonalTask(draft: DemoDraft): boolean {
+  return !draft.sample && !!(
+    draft.title?.trim() || draft.text.trim() || draft.requests.length ||
+    draft.materials.length || draft.pendingPhotos.length || draft.captures?.length ||
+    draft.controls?.some(c => c.origin === "manual") ||
+    Object.values(draft.sketches).some(lines => lines.length)
+  );
+}
 export function newDemoState(): DemoState {
   const draft = newDemoDraft();
   return { version: 1, active: draft.id, drafts: [draft] };

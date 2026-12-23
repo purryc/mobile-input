@@ -21,7 +21,7 @@
 - **跨页定位**。悬停修改步骤中的对象时，主画布临时显示对应页并高亮对象。移开恢复当前页、原选择和草稿。点击对象名或蓝色参数才切换到那一页继续编辑。缩略图只负责翻页和同步预览。Live 翻页结束后，新指令默认作用于当前页，翻页前已开始的语句仍绑定原对象。
 - **悬停定位**。指向「小标题 1」时，画布显示灰框，输入框保持原样。打开 Live 或按住空格后，开口说「改成红色」，目标亮起蓝紫光边，输入框显示「**小标题 1** 改成红色」。补充的名称只用于显示，提交的原话仍是「改成红色」。
 - **语音定位**。说「小标题 1」只定位，不产生修改记录。继续说「改成红色」时光边亮起。直接说「把**小标题 1**改成红色」时，原话中的名称只出现一次。执行完成后灰框保留，可继续说「再大一点」将字号增加 2。
-- **锁定时机**。Live 优先按浏览器发声事件锁定对象，未收到该事件时按首段有效转写锁定。空格按下时锁定对象，检测到语音后才在输入框显示名称。
+- **锁定时机**。Live 优先用本地麦克风活动锁定目标，未检测到时按首段有效转写锁定。空格按下时锁定对象，检测到语音后才在输入框显示名称。
 
 | 对象 | 可直接试的指令 |
 | --- | --- |
@@ -54,7 +54,7 @@
 
 ## 首页生成可编辑 HTML 演示
 
-在项目根目录执行 `npm run dev:workbuddy-demo -- --host 127.0.0.1 --port 5209 --strictPort`。打开 [小艺 Work 首页](http://127.0.0.1:5209/)。生成服务读取现有的 Gemini 配置。发送「做一份三页的 PPT，主题是城市骑行。第一页是封面，包含标题和副标题。第二页列出三条骑行准备要点，第三页总结。深蓝色背景，白色文字。」
+在项目根目录执行 `npm run dev:workbuddy-demo -- --host 127.0.0.1 --port 5209 --strictPort`。打开 [小艺 Work 首页](http://127.0.0.1:5209/)。生成和 Live Edit 读取服务端 GPT 配置。发送「做一份三页的 PPT，主题是城市骑行。第一页是封面，包含标题和副标题。第二页列出三条骑行准备要点，第三页总结。深蓝色背景，白色文字。」
 
 生成完成后进入当前任务的 Live Edit。默认不打开麦克风。点 Live 后说「第二页第二条改成检查头盔与车灯」，或指向任意一条说「把这个改成检查车灯」。也可以点击对象后在底部输入改法。说「第二页讲稿改成出发前记得检查车辆」会打开对话栏并更新该页讲稿。顶栏可放映和下载含当前修改的 HTML，左上返回任务成果可查看同一任务的其他文件。
 
@@ -116,7 +116,7 @@
 - `npm test`：314 项核心测试通过，含语义区域、模板幂等升级、用户图片裁切保护、旧修改与重做保留。
 - 核心服务、文件解析、布局服务和语音会话：16 项通过，含说明字段默认不写入、显式启用、空值及长度拒绝。
 - PPT 共 13 项浏览器用例通过（含真实 PDF），原海报 Live 19 项回归通过。初轮运行中热更新干扰一次控件点击，另一启动命令冲突清掉录屏临时文件；停止并行运行后对应两项均重跑通过。迁移测试已等待真实修改保存完成后才写入旧版本 fixture。
-- 真实 PDF 本轮通过网页选择、确认、真实 Gemini 返回与刷新恢复；语音使用模拟 ASR，截图/分割使用固定服务响应。未把这些自动化路径描述为真人麦克风或真实系统截图验收。
+- 接入 GPT 前，真实 PDF 通过网页选择、确认、真实 Gemini 返回与刷新恢复；语音使用模拟 ASR，截图/分割使用固定服务响应。未把这些自动化路径描述为真人麦克风或真实系统截图验收。
 - 检查 1440、1280、1024、800 px 窗宽，聊天栏开合、单输入框、widget 与 chip 的 8px 间距及完整确认按钮。
 - `npm run build:workbuddy-demo` 包含 TypeScript 检查并通过；正式构建包含两张素材及来源清单。网页原生对象可编辑，无 PPTX 导入/导出。
 
@@ -155,7 +155,7 @@ npm run dev:workbuddy-demo -- --port 5209
 - `apps/web/src/presentation/SlideCanvas.tsx`：16:9 对象渲染及产品轮廓；坐标为每页 1280×720，不复用海报坐标。
 - `apps/web/src/artifact-voice.ts`：从原海报提取的公共语音会话。`poster/poster-voice.ts` 保留原 API 的兼容导出。首页语音不变。
 - 颜色、文件、手绘和浏览器截图沿用已安装的 `@mobile-input/controls@1.9.0-preview.3`。系统截图和主体分割仍使用原本机服务。
-- `scripts/slide-layout.ts`：根据确认的手绘向已有 Gemini 文本服务请求对象位置；只写入校验后的页内坐标，失败保留原页。
+- `scripts/slide-layout.ts`：根据确认的手绘向 GPT 文本服务请求对象位置；只写入校验后的页内坐标，失败保留原页。
 
 指令绑定任务、页、对象及版本。处理中的旧请求不得覆盖新改动或抢回当前页。换页关闭上一页浮层；已开始的直接编辑仍归属原对象，待采用材料请求取消。清理演示时保留两个干净模板入口；它属于用户显式操作，本轮没有清理用户的数据。
 
@@ -166,7 +166,7 @@ npm run dev:workbuddy-demo -- --port 5209
 - `npx tsx --test scripts/slide-layout.test.ts scripts/workbuddy-demo-service.test.ts scripts/poster-file-source.test.ts tests/poster-voice.test.ts`：13 项通过，含独立 ESM 服务加载。
 - PPT 9 项与原海报 Live 19 项浏览器回归通过，另 1 项真实 PDF 浏览器测试通过：跨页保存、明确跨页语句、迟到回调、目标草稿、中文选词、失焦、任务切换、空格按住说话、文件确认、截图取消/采用、独立撤销/重做、手绘失败重试、清理入口兼容。
 - 页面布局已检查 1440、1280、1024、800 px 宽、1024 px 高；对话开合时固定输入可见。颜色 widget 与 chip 保持 8px 间距，确认按钮完整在视口中。
-- 实际 PDF 已发送给本地服务并由真实 Gemini 返回：`展开18英寸`、`玄武水滴铰链`、`星闪无线连接`，带源文证据。原文件未复制进源码仓库。
+- 接入 GPT 前，实际 PDF 已发送给本地服务并由真实 Gemini 返回：`展开18英寸`、`玄武水滴铰链`、`星闪无线连接`，带源文证据。原文件未复制进源码仓库。
 
 证据保存在 `artifacts/workbuddy-demo/poster/live-deck-*`，不进入 Git：
 
@@ -178,7 +178,7 @@ npm run dev:workbuddy-demo -- --port 5209
 
 **验证边界**：Live 和按住空格使用真实 UI / 键盘事件及模拟 ASR 回调，未以真人麦克风完成验收。截图取消、采用和历史使用固定截图/分割返回做回归，本轮未重新操作系统截图授权窗口或验收新截图的真实分割质量。手绘的 UI 与位置采用/失败路径使用模拟服务；实际布局模型结果仍需设计验收。封面和其他初始幻灯片为本地分层模板，文字/颜色直接修改没有伪装成图像生成。
 
-真实 PDF 的浏览器路径可显式运行（会调用现有 Gemini 服务，需本地密钥配置）：
+真实 PDF 的浏览器路径可显式运行（会调用现有 GPT 服务，需本地密钥配置）：
 
 ```sh
 LIVE_DECK_REAL_FILE=1 npx playwright test --config playwright.workbuddy-demo.config.ts tests/workbuddy-live-deck.spec.ts --grep 'real product PDF'
@@ -201,3 +201,9 @@ Batch undo/redo moves all participating objects together and survives refresh. S
 Implementation: optional `SlideValue.fontFamily`, revision batch ID/owner keys/field list, atomic `changeSlideBatch`, grouped `deckSteps` and guarded `undoSlideBatch`. Both the canvas and thumbnails use the persisted font family. No PPTX import/export, deployment or shared package source changes.
 
 Validation for this increment: 317 core tests passed; 15 distinct PPT browser regressions passed across the full run and final targeted run (the optional real-PDF integration was not repeated). TypeScript and standalone production build passed. Browser coverage includes simulated Live with terminal punctuation, four-title color/font commit, unchanged non-title snapshots, shared font cancellation/reset-to-current/confirmation, historical value versus current widget value, grouped undo/redo after refresh, color scope, 1440/1280/1024/800px panel bounds, page changes and superseding instructions during async edits. Existing file/capture tests use fixtures; no new microphone or real capture acceptance is claimed. Evidence: `artifacts/workbuddy-demo/poster/live-deck-batch-{core,build,browser,regression}.log` and `live-deck-batch-font.png`.
+
+## 静默语音验收
+
+打开五页示例的封面，点击 Live，等到「收音中」。指向主标题说「这个字贴得太紧了，我想自己调一下」，核对「间距」入口收起、原字距不变。保持鼠标位置，接着说「帮我找到讲重量的那个数字」，应定位到「约 1.16 kg」。关闭 Live 后指向标题，按住空格说「把主标题改成红色」，松开后仅修改一次。
+
+本地 Chrome 使用 Kokoro 中文合成音频通过虚拟麦克风接入真实 GPT-Live 1.2，已验证以上指令。接入 Decisions API 后再次验证了推荐间距控件和跨对象定位重量，生成式改写与复杂解析由 GPT-6.3 Astra 处理。虚拟输入不覆盖物理麦克风的系统授权、环境噪声和真人口音。自动回归使用隔离的识别器和模拟事件，避免测试发送音频。

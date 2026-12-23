@@ -1,3 +1,8 @@
+import {PrototypeMap} from "./PrototypeMap";
+import {PrototypePreview} from "./PrototypePreview";
+import { LiveRecognition } from "./LiveRecognition";
+declare const __WORKBUDDY_OFFLINE__: boolean;
+import { slideSemantics } from "../workbuddy-semantic";
 import { ChatComposer, type ChatMic } from "./ChatComposer";
 import { SlideParameterWidget } from "./SlideParameterWidget";
 import {
@@ -23,7 +28,7 @@ import {
   unfinishedInstruction,
   type ArtifactVoiceMode,
 } from "../artifact-voice";
-import type { RecognitionEngine } from "../../../../packages/core/workbuddy-demo-speech";
+import type { RecognitionEngine, SpeechPhase } from "../../../../packages/core/workbuddy-demo-speech";
 import { useSpaceVoice } from "../poster/useSpaceVoice";
 import { ObjectWidget } from "../poster/ObjectWidget";
 import { ProductCapture } from "../poster/ProductCapture";
@@ -63,7 +68,7 @@ import { SlideSketch, ColumnPictures, type Spot } from "./SlideSketch";
 import { arrangeColumns, columnIds, fillColumnPictures, isRowSample, threeColumnSketch } from "../../../../packages/core/slide-sketch";
 
 type Command = { raw: string; fallback: string; intent: SlideIntent; action: ActionStamp };
-type Turn = { ticket: number; versions: Map<string, number> };
+type Turn = { background?: boolean; marker?: Spot; ticket: number; versions: Map<string, number> };
 type Panel = {
   stamp: ActionStamp;
   sourceStep?: string;
@@ -127,8 +132,10 @@ export function PresentationEditor({
   const [words, setWords] = useState(""),
     wordsRef = useRef(""),
     draftOwner = useRef(ownerKey(deck.currentPageId));
+  const [phase, setPhase] = useState<SpeechPhase>("idle");
   const [mode, setMode] = useState<ArtifactVoiceMode>("off"),
     modeRef = useRef<ArtifactVoiceMode>("off");
+  const [playing,setPlaying]=useState(false);
   const [status, setStatus] = useState("");
   const [panel, setPanel] = useState<Panel>(),
     panelRef = useRef<Panel | undefined>(undefined);
@@ -198,7 +205,11 @@ export function PresentationEditor({
   function activeOwner() {
     return selection.current ?? ownerKey(model.current.currentPageId);
   }
+  // A response that arrives between typing the next command and pressing Enter
+  // must not switch the input to a different object's saved draft.
+  const draftRevision = useRef(0);
   function typeDraft(text: string) {
+    draftRevision.current++;
     // A completed dictation (including a page turn) may have started on a
     // different slide. Only an existing draft keeps its original binding.
     setPreviewKeys(undefined);
@@ -228,7 +239,20 @@ export function PresentationEditor({
   function pickKeys(keys: string[]) {
     select(keys[0], keys.length > 1 ? describeSelection(model.current,keys) : undefined);
   }
+  function clearCanvasSelection() {
+    const current = panelRef.current;
+    if (current?.kind === "sketch" && current.open) return;
+    const key = current?.key ?? selection.current;
+    if (!key) return;
+    // Discard the waiting shortcuts for this selection, not independent work.
+    setQueued(commands => commands.filter(c => c.intent.key !== key));
+    resetPageSelection();
+  }
   function pickObject(id: string, additive: boolean) {
+    // The background covers the whole slide. A click there first releases
+    // the current selection, then a fresh click can edit the background.
+    if (id === "background" && !additive && (selection.current || panelRef.current))
+      return clearCanvasSelection();
     const key = ownerKey(page.id, id);
     if (!additive || !selection.current) return select(key);
     const keys = groupRef.current?.keys ?? [selection.current];
@@ -282,20 +306,20 @@ export function PresentationEditor({
     select(undefined);
   }
   useEffect(() => {
-    const rail = paper.current?.closest(".ld-workspace")?.querySelector(".ld-thumbnails");
+    const rail = paper.current?.closest(".ld-workspace")?.querySelector(".ld-thumbnails, .proto-map");
     rail?.querySelector('[aria-current="page"]')?.scrollIntoView({block:"nearest"});
   }, [deck.currentPageId]);
   function showPanel(
     key: string,
     kind: Panel["kind"],
     prompt: string,
-    {open: requested, targets, ownerKeys, group, sourceStep, historyAnchor, stamp: action = stamp()}:
-      Partial<Pick<Panel, "open" | "targets" | "ownerKeys" | "group" | "sourceStep" | "historyAnchor" | "stamp">> = {},
+    {open: requested, targets, ownerKeys, group, sourceStep, historyAnchor, marker, stamp: action = stamp()}:
+      Partial<Pick<Panel, "marker" | "open" | "targets" | "ownerKeys" | "group" | "sourceStep" | "historyAnchor" | "stamp">> = {},
   ) {
     const { page, object } = findOwner(model.current, key);
     if (!page || !object) return;
     const open = requested ?? !!(sourceStep || historyAnchor || (kind==="sketch" && requestsDrawing(prompt)));
-    const spot = modeRef.current==="off" ? pointerSpot.current : speechSpot.current;
+    const spot = marker ?? (modeRef.current==="off" ? pointerSpot.current : speechSpot.current);
     if(kind==="sketch") {
       setHover(undefined);
       hovered.current=undefined;
@@ -304,7 +328,7 @@ export function PresentationEditor({
     dismiss();
     setPanel({
       stamp: action, historyAnchor, sourceStep: sourceStep ?? (historyAnchor ? action.id : undefined),
-      marker: kind==="sketch" && spot?.pageId===page.id ? spot : undefined,
+      marker: spot?.pageId===page.id ? spot : undefined,
       waiting: kind!=="pictures" && requested !== false && ((!sourceStep && !applied) || ["scan","file","sketch","capture"].includes(kind)),
       key,
       kind,
@@ -389,6 +413,7 @@ export function PresentationEditor({
   }
   async function processing(turn: Turn, key: string, keys: string[], action: ActionStamp, label?: string) {
     const { ticket } = turn;
+    if(keys.some(k => (jobs.current.get(k) ?? 0)>ticket)) return false;
     keys.forEach(k => jobs.current.set(k, ticket));
     setPending(previous => [
       ...previous.filter(p => p.ticket === ticket || !p.keys.some(k => keys.includes(k))),
@@ -399,7 +424,9 @@ export function PresentationEditor({
     setPending(previous => previous.filter(p => p.id !== action.id || p.ticket !== ticket));
     return keys.every(k => jobs.current.get(k) === ticket);
   }
-  function edit(raw: string, fallback = activeOwner(), scope: SlideSelection | null | undefined = groupRef.current, snapshot = model.current) {
+  const semanticJobs = useRef(new Set<AbortController>());
+  const [understanding,setUnderstanding] = useState(false);
+  async function edit(raw: string, fallback = activeOwner(), scope: SlideSelection | null | undefined = groupRef.current, snapshot = model.current, spoken = false) {
     setPreviewKeys(undefined);
     // Live users often describe the picture row in a second breath.
     // Keep that context with the drawing rather than looking for existing images.
@@ -420,9 +447,45 @@ export function PresentationEditor({
     // specific parameter's original sentence, even with an explicit name.
     const stamps = new Map<string,ActionStamp>();
     const correction = /^(?:不对|更正|纠正|修正|还是用|算了)[，,： ]*/;
-    const parts = splitSlideActions(raw.replace(correction,""));
-    for (const text of parts) {
-      const intent = resolveSlideIntent(text, snapshot, fallback, scope ?? undefined);
+    const original = splitSlideActions(raw.replace(correction,""));
+    let target = fallback, group = scope;
+    const hints = original.map(text => {
+      const hint = resolveSlideIntent(text,snapshot,target,group ?? undefined);
+      target = hint.key ?? ownerKey(hint.pageId);
+      group = hint.group;
+      return hint;
+    });
+    const startPage = model.current.currentPageId, startSelection = selection.current, startDraft = draftRevision.current;
+    turn.marker = modeRef.current==="off" ? pointerSpot.current : speechSpot.current;
+    const controller = new AbortController();
+    semanticJobs.current.add(controller);
+    setUnderstanding(true);
+    setStatus("");
+    let semantic:SlideIntent[] | undefined;
+    try {
+      semantic = await slideSemantics(raw,snapshot,fallback,scope?.keys??[],hints,controller.signal,spoken);
+    } catch(error) {
+      if (controller.signal.aborted || !alive.current) return;
+      if (error instanceof Error && error.message.startsWith("请")) {
+        setStatus(error.message);
+        message("user",raw);
+        return;
+      }
+      if (hints.some(h=>h.kind==="wait" || h.kind==="text")) {
+        setStatus("GPT 解析失败，请重试");
+        message("user",raw);
+        return;
+      }
+    } finally {
+      semanticJobs.current.delete(controller);
+      if(alive.current) setUnderstanding(semanticJobs.current.size>0);
+    }
+    if (!alive.current || controller.signal.aborted || snapshot.id!==model.current.id) return;
+    turn.background = startDraft!==draftRevision.current || startPage!==model.current.currentPageId || startSelection!==selection.current || turn.ticket!==serial.current;
+    const parts = semantic ? semantic.map(()=>raw) : original;
+    for (const [index,text] of parts.entries()) {
+      const intent = semantic?.[index] ?? hints[index];
+      if(turn.background && ["scan","add-page","navigate","sketch","file","capture","locate"].includes(intent.kind)) return;
       // Resolve names against the original scope. Only write to those IDs if
       // the objects still exist at the same revision when dictation settles.
       const keys = intent.ownerKeys ?? intent.group?.keys ??
@@ -435,7 +498,7 @@ export function PresentationEditor({
         setStatus("原对象已变化，请重新指定修改对象");
         return;
       }
-      scope = intent.group;
+      if (turn.background) { intent.explicitPage = false; intent.explicitTarget = false; }
       let action = stamp();
       if (intent.key && !intent.group && !intent.ownerKeys &&
           (isParameter(intent.kind) || ["color","font","style","text","icon"].includes(intent.kind))) {
@@ -467,6 +530,7 @@ export function PresentationEditor({
     for (const command of direct) void editAction(command, turn);
     // With multiple unspecified properties there is no preferred first panel.
     // Start with the chips collapsed and let the user choose the order.
+    if(turn.background) return;
     const first = interactive[0]?.intent;
     if (!direct.length && interactive.length > 1 && first.key &&
         (first.explicitPage || first.pageId === model.current.currentPageId) &&
@@ -477,7 +541,7 @@ export function PresentationEditor({
       select(first.key);
       setStatus("");
       setQueued(choices);
-      showPanel(first.key, first.kind as Panel["kind"], raw, {open:false,stamp:choices[0].action});
+      showPanel(first.key, first.kind as Panel["kind"], raw, {open:false,stamp:choices[0].action,marker:turn.marker});
       return;
     }
     setQueued(interactive.slice(1));
@@ -529,7 +593,7 @@ export function PresentationEditor({
     }
     const visible = model.current.currentPageId === intent.pageId;
     const activate =
-      visible &&
+      !turn.background && visible &&
       (intent.explicitTarget ||
         intent.explicitPage ||
         !selection.current ||
@@ -548,7 +612,7 @@ export function PresentationEditor({
       const kind = intent.kind as SlideRevision["kind"];
       const widget = kind === "style" ? "font" : kind === "delete" ? undefined : kind as Panel["kind"];
       if (widget && (isParameter(kind) ? !intent.parameters : !intent.value && !intent.stylePatch)) {
-        if (activate) showPanel(key,widget,raw,{group,stamp:action,historyAnchor});
+        if (activate) showPanel(key,widget,raw,{group,stamp:action,marker:turn.marker,historyAnchor});
         return;
       }
       const versions = new Map(keys.map(k => [k,findOwner(model.current,k).object!.version]));
@@ -565,7 +629,7 @@ export function PresentationEditor({
         message("assistant",(kind === "delete" ? "已删除" : "已更新") + label + "。");
       }
       if (groupRef.current === group && model.current.currentPageId === intent.pageId && !panelRef.current?.open) {
-        if (widget) showPanel(key,widget,raw,{group,open:false,stamp:action});
+        if (widget) showPanel(key,widget,raw,{group,open:false,stamp:action,marker:turn.marker});
         else select(undefined);
       }
       return;
@@ -573,7 +637,7 @@ export function PresentationEditor({
     if (isParameter(intent.kind)) {
       const kind = intent.kind;
       if (intent.parameter === undefined) {
-        if (activate) showPanel(key,kind,raw,{stamp:action, historyAnchor});
+        if (activate) showPanel(key,kind,raw,{stamp:action,marker:turn.marker, historyAnchor});
         return;
       }
       const label = object.label + parameterName(kind);
@@ -587,7 +651,7 @@ export function PresentationEditor({
         message("assistant", label + "已调整为 " + parameterLabel(kind,currentParameter(changed,kind)) + "。");
       }
       if (!groupRef.current && selection.current === key && model.current.currentPageId === intent.pageId && !panelRef.current?.open) {
-        showPanel(key,kind,raw,{open:false,stamp:action});
+        showPanel(key,kind,raw,{open:false,stamp:action,marker:turn.marker});
       }
       return;
     }
@@ -595,7 +659,7 @@ export function PresentationEditor({
       const values=intent.stylePatch ?? {};
       const panelKind=values.fontFamily || intent.kind==="font" ? "font" : "color";
       if(!Object.keys(values).length){
-        if(activate) showPanel(key,panelKind,raw,{ownerKeys:intent.ownerKeys, stamp:action, historyAnchor});
+        if(activate) showPanel(key,panelKind,raw,{ownerKeys:intent.ownerKeys, stamp:action,marker:turn.marker, historyAnchor});
         return;
       }
       const keys=intent.ownerKeys ?? [key];
@@ -613,7 +677,7 @@ export function PresentationEditor({
       }
       if(!groupRef.current && selection.current===key && model.current.currentPageId===intent.pageId && !panelRef.current?.waiting){
         setStatus("");
-        showPanel(key,panelKind,raw,{open:false,ownerKeys:intent.ownerKeys,stamp:action});
+        showPanel(key,panelKind,raw,{open:false,ownerKeys:intent.ownerKeys,stamp:action,marker:turn.marker});
       }
       return;
     }
@@ -622,7 +686,7 @@ export function PresentationEditor({
         setStatus("请回到原页面确认材料");
         return;
       }
-      showPanel(key, intent.kind as Panel["kind"], raw, {targets:intent.targets, stamp:action, historyAnchor});
+      showPanel(key, intent.kind as Panel["kind"], raw, {targets:intent.targets, stamp:action, historyAnchor, marker:turn.marker});
       message(
         "assistant",
         intent.kind === "capture"
@@ -637,7 +701,7 @@ export function PresentationEditor({
       (intent.kind === "icon" && !intent.value) ||
       (intent.kind === "color" && !intent.value)
     ) {
-      if (activate) showPanel(key, intent.kind as Panel["kind"], raw, {stamp:action, historyAnchor});
+      if (activate) showPanel(key, intent.kind as Panel["kind"], raw, {stamp:action,marker:turn.marker, historyAnchor});
       return;
     }
     if (
@@ -670,8 +734,8 @@ export function PresentationEditor({
     ) {
       setStatus("");
       if (intent.kind === "delete") select(undefined);
-      else if (intent.kind === "color") showPanel(key, "color", raw, {open:false,stamp:action});
-      else if (intent.kind === "icon") showPanel(key, "icon", raw, {open:false,stamp:action});
+      else if (intent.kind === "color") showPanel(key, "color", raw, {open:false,stamp:action,marker:turn.marker});
+      else if (intent.kind === "icon") showPanel(key, "icon", raw, {open:false,stamp:action,marker:turn.marker});
     }
   }
   const handlers = useRef({edit, target: () => hovered.current ?? activeOwner()});
@@ -682,18 +746,23 @@ export function PresentationEditor({
       SpeechRecognition?: new () => RecognitionEngine;
       webkitSpeechRecognition?: new () => RecognitionEngine;
     };
-    const Engine = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
-    if (Engine)
-      voice.current = new ArtifactVoice(() => new Engine(), {
+    const Engine = typeof __WORKBUDDY_OFFLINE__ !== "undefined" && __WORKBUDDY_OFFLINE__
+      ? browser.SpeechRecognition ?? browser.webkitSpeechRecognition : undefined;
+    if (Engine || (typeof window.RTCPeerConnection === "function" && typeof navigator.mediaDevices?.getUserMedia === "function"))
+      voice.current = new ArtifactVoice(() => Engine ? new Engine() : new LiveRecognition(modeRef.current === "push-to-talk"), {
         mode: (m) => {
           modeRef.current = m;
           setMode(m);
           if (m === "off") setSpeech(undefined);
         },
-        phase: () => {},
+        phase: setPhase,
+        // Live has no final-turn event. Allow for a delayed trailing fragment
+        // when the transcript has not yet reached sentence punctuation.
+        pauseMs: Engine ? undefined : (text) => /[。！？.!?]\s*$/.test(text) ? 800 : 1650,
         error: setStatus,
         target: () => handlers.current.target(),
         bind: (key) => {
+          draftRevision.current++;
           setPreviewKeys(undefined);
           bound.current = key;
           boundGroup.current = key && groupRef.current?.keys.includes(key) ? groupRef.current : undefined;
@@ -712,7 +781,7 @@ export function PresentationEditor({
           if (!active) bound.current = undefined;
         },
         commit: (text, key) => {
-          void handlers.current.edit(text, key, boundGroup.current ?? null, draftTargets.current.get(key ?? draftOwner.current));
+          void handlers.current.edit(text, key, boundGroup.current ?? null, draftTargets.current.get(key ?? draftOwner.current), true);
           speechSpot.current=undefined;
           bound.current = undefined;
         },
@@ -732,6 +801,7 @@ export function PresentationEditor({
     setWords(text);
     return () => {
       alive.current = false;
+      semanticJobs.current.forEach(job=>job.abort());
       voice.current?.cancel();
       layoutJob.current?.abort();
       window.removeEventListener("blur", stop);
@@ -762,7 +832,7 @@ export function PresentationEditor({
     },
     stopLive,
     () =>
-      modeRef.current !== "live" &&
+      !playing && modeRef.current !== "live" &&
       !composing.current &&
       !panelRef.current?.open,
     () => canvasIntent.current,
@@ -1056,9 +1126,18 @@ export function PresentationEditor({
   return (
     <section
       className="ld-editor input-controls-theme"
-      aria-label="PPT Live 编辑"
+      data-prototype={page.prototype?.platform}
+      aria-label={page.prototype?"原型 Live 编辑":"PPT Live 编辑"}
       data-chat={chat}
       data-source={deck.source}
+      onClick={e => {
+        // Let the slide consume marquee drags first. Ignore controls and portaled dialogs.
+        if (!(e.target instanceof Element) || !e.currentTarget.contains(e.target)) return;
+        if (e.target.closest(
+          ".ld-object, .pe-widget-pair, .ld-steps, .ld-composer, .ld-chat-composer, .ld-ink-layer, .proto-preview, button, input, textarea, a"
+        )) return;
+        clearCanvasSelection();
+      }}
     >
       {chat && (
         <aside className="ld-chat" aria-label="任务对话"
@@ -1100,7 +1179,9 @@ export function PresentationEditor({
       <header className="ld-header">
         {onResults && <button className="ld-button ld-return" aria-label="返回任务成果" title="返回任务成果" onClick={onResults}><ArrowLeft size={18}/></button>}
         <strong className="ld-heading">{name}</strong>
-        {onResults && <GeneratedActions deck={deck} name={name} index={index}
+        {page.prototype && <button className="ld-button proto-play" onClick={()=>{chatMic.current?.cancel();stopLive();setPlaying(true)}}>预览</button>}
+        {playing && <PrototypePreview deck={deck} index={index} onClose={()=>setPlaying(false)}/>}
+        {onResults && !page.prototype && <GeneratedActions deck={deck} name={name} index={index}
           onPlay={()=>{chatMic.current?.cancel(); stopLive();}}/>}
         <button
           className="ld-button"
@@ -1113,7 +1194,8 @@ export function PresentationEditor({
         </button>
       </header>
       <div className="ld-workspace">
-        <nav className="ld-thumbnails" aria-label="幻灯片页面">
+        {page.prototype?.platform==="mini" ? <PrototypeMap pages={deck.pages} current={canvasPage.id} onOpen={navigate}/> :
+        <nav className="ld-thumbnails" aria-label={page.prototype?"原型页面":"幻灯片页面"}>
           {deck.pages.map((p, i) => {
             const scan = p.objects.find(o => o.role === "flow");
             const heading = p.objects.find(o => o.role === "title");
@@ -1131,7 +1213,7 @@ export function PresentationEditor({
               <SlideCanvas page={p} total={deck.pages.length} thumbnail />
             </button>
           );})}
-        </nav>
+        </nav>}
         <div className="ld-center">
           <div
             className="pe-stage ld-stage"
@@ -1144,7 +1226,7 @@ export function PresentationEditor({
             <div className="ld-paper-host" ref={paper} onPointerMoveCapture={point} onPointerDownCapture={point} data-step-preview={!!preview?.length || undefined}>
               {drawing ? null : preview?.length ? preview.map(id => (
                 <ArtifactHoverLabel key={ownerKey(canvasPage.id,id)} targetId={id} />
-              )) : <ArtifactHoverLabel key={canvasPage.id} />}
+              )) : hover && <ArtifactHoverLabel key={canvasPage.id} targetId={hover} />}
               <SlideCanvas
                 key={"slide-" + canvasPage.id}
                 page={otherPage ? canvasPage : previewPage}
@@ -1162,6 +1244,8 @@ export function PresentationEditor({
                   hovered.current = id ? ownerKey(page.id, id) : undefined;
                   setHover(id);
                 }}
+                onFollow={!otherPage && !drawing && page.prototype?.platform==="mini" && page.prototype.destination!==index+1
+                  ? ()=>navigate(deck.pages[page.prototype!.destination-1].id) : undefined}
                 onSelect={otherPage ? undefined : pickObject}
                 onSelectRange={otherPage ? undefined : ids => {
                   hovered.current = undefined;
@@ -1177,6 +1261,7 @@ export function PresentationEditor({
               <ObjectWidget
                 hidden={otherPage}
                 fitPanel
+                spot={panel.marker}
                 pinAnchor={!!parameterKind && panel.open}
                 historyAnchor={panel.historyAnchor}
                 centered={!panel.historyAnchor && panel.kind === "scan"}
@@ -1405,7 +1490,7 @@ export function PresentationEditor({
               </ObjectWidget>
             )}
           </div>
-          <nav className="ld-page-nav" aria-label="翻页">
+          {page.prototype?.platform!=="mini" && <nav className="ld-page-nav" aria-label="翻页">
             <button
               className="ld-button"
               aria-label="上一页"
@@ -1425,7 +1510,7 @@ export function PresentationEditor({
             >
               <ChevronRight size={18} />
             </button>
-          </nav>
+          </nav>}
         </div>
         <ModificationSteps deck={deck} pending={waiting} open={stepsOpen}
           toggle={() => {
@@ -1439,7 +1524,7 @@ export function PresentationEditor({
       </div>
       <footer className="ld-bottom">
         <div className="ld-status" role="status">
-          {status}
+          {status || (understanding ? "正在理解…" : "")}
         </div>
         <div
           className="ld-composer"
@@ -1454,7 +1539,7 @@ export function PresentationEditor({
               {mention && <SpokenText words={words} mention={mention} />}
               <textarea
                 ref={input}
-                aria-label="PPT 修改要求"
+                aria-label={page.prototype?"原型修改要求":"PPT 修改要求"}
                 placeholder={prefix ? "" : "说说你想怎么改…"}
                 value={words}
                 rows={1}
@@ -1502,7 +1587,7 @@ export function PresentationEditor({
               <ComposerSurface>
                 <AudioLines size={21} strokeWidth={2.3} aria-hidden="true" />
                 <span className="ld-live-label">
-                  {mode === "push-to-talk" ? "正在说话" : mode === "live" ? "Live · 收音中" : "Live"}
+                  {mode === "push-to-talk" ? (phase === "stopping" ? "转写中" : "正在说话") : mode === "live" ? (phase === "starting" ? "Live · 连接中" : "Live · 收音中") : "Live"}
                 </span>
               </ComposerSurface>
             </button>

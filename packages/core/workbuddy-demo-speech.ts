@@ -7,6 +7,7 @@ export interface RecognitionEvent {
   results: ArrayLike<RecognitionResult>;
 }
 export interface RecognitionEngine {
+  readonly stopTimeoutMs?: number;
   lang: string;
   continuous: boolean;
   interimResults: boolean;
@@ -35,6 +36,7 @@ const errors: Record<string, string> = {
   "service-not-allowed":
     "浏览器语音服务不可用，请使用 Chrome 重试，也可以直接键入。",
   "audio-capture": "无法使用麦克风，请检查设备连接和系统权限后重试。",
+  "live-session": "GPT Live 无法启动，请检查服务端配置或稍后重试，也可以直接键入。",
   network: "语音连接中断，文字已保留；请检查网络后重试，也可以直接键入。",
   "language-not-supported":
     "当前语音服务不支持所选语言，请检查 Chrome 语音设置。",
@@ -159,7 +161,7 @@ export class BrowserDictation {
       this.done = resolve;
     });
     this.stopping = promise;
-    this.stopTimer = setTimeout(() => this.finish(true), 1800);
+    this.stopTimer = setTimeout(() => this.finish(true), this.engine.stopTimeoutMs ?? 1800);
     try {
       this.engine.stop();
     } catch {

@@ -1,3 +1,4 @@
+import {createPrototypeDeck} from "../../../packages/core/prototype-canvas";
 import {createGeneratedDeck} from "../../../packages/core/generated-deck";
 import type { DemoRequest } from "../../../packages/core/workbuddy-demo-state";
 import type {
@@ -92,6 +93,9 @@ export async function runDemoGeneration(
     if ("error" in event) throw Error(event.error);
     if ("artifact" in event && event.artifact.kind === "slides") {
       event.artifact.liveDeck = createGeneratedDeck(event.artifact.deck, original, sources);
+    }
+    if ("artifact" in event && event.artifact.kind === "prototype") {
+      event.artifact.liveDeck = createPrototypeDeck(event.artifact.prototype, original);
     }
     if ("done" in event) done = true;
     onEvent(event);

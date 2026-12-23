@@ -396,7 +396,7 @@ export function WorkbuddyDemoComposer({
         <button
           aria-disabled="true"
           onClick={() =>
-            report("发送后使用 Gemini 生成成果，材料仅用于当前任务。")
+            report("GPT 可生成可编辑的演示文稿、文档和 Web／小程序原型。")
           }
         >
           <ShieldCheck size={16} />

@@ -1,3 +1,38 @@
+# Xiaoyi Work · dismiss canvas selection
+
+- In the shared PPT and prototype editor, clicking blank canvas or surrounding whitespace clears the active selection and its chips and cancels unconfirmed previews. Keep completed changes, per-object drafts, Live, object switching, background editing, marquee selection, history and widget interactions intact.
+
+# Xiaoyi Work · canvas control routing and proximity
+
+- Use the same supported widget choices for pointed speech and typing in PPT and prototype canvases. Keep explicit values, document scope and material confirmation paths intact. Qualitative opacity requests surface the opacity chip without guessing a percentage. Place the visible chip near its target and keep the opened panel clear of the target where space allows. Preserve history anchors, scanner placement, home and local data. No push or deployment.
+
+# Xiaoyi Work · empty home
+
+- Keep the home composer available at zero personal tasks. Exclude empty drafts and samples from the sidebar count and list, including after reload or reset. Preserve user material, input, history and the New task entry.
+
+# Xiaoyi Work · prototype art direction and mini-app navigation
+
+- Read .impeccable.md for the prototype design context. Let the model choose visual direction per brief. Generate only component artwork, with bounded local SVG fallback. Keep text, images and SVG symbols independently targetable. No standalone poster/image tasks, external runtime links or executable model markup.
+- Mini apps use a named sitemap and local click-through preview without thumbnails or pagination. Retain PPT controls, histories and previous prototype data. Keep existing evidence paths and check both desktop and mobile layouts.
+
+# Xiaoyi Work · object-editable Web and mini-program prototypes
+
+- New home artifacts are PPT, document and Web / mini-program prototypes. Remove independent image/poster generation from this flow. Keep old data and image inputs. Generate bounded declarative components with Astra, never executable HTML, scripts, external URLs or live transactions. Use existing core/ and presentation/ modules for the schema, adapter, preview and scoped styles. Share Live Edit object identity, targeting, voice, controls and undo with PPT. Verify mock regressions and actual API behavior separately. Preserve prior changes. No push or deployment.
+
+# Xiaoyi Work · generation and bounded editing decisions
+
+- PPT, Markdown, slide layout, selling-point extraction and generative edits use GPT-6.3 Astra by default. Use server-side Decisions (GPT-6 Luna) on submitted PPT and document commands to choose visible targets, native actions and existing controls. Use Responses for free-form output or unresolved complex plans. No new tool execution, no raw audio to Decisions. Validate every result against the original registry, scope, local style and confirmation rules. Keep GPT-Live 1.2 silent and keep the existing controls, image and polish services. Verify real endpoints with synthetic examples separately from mocks. Preserve local work, no publication.
+
+# Xiaoyi Work · silent canvas voice
+
+- Only an explicitly started PPT canvas Live / push-to-talk session may stream microphone audio to GPT-Live 1.2. No playback or automatic model tools. Stop on cancel, blur and teardown. Bind the target at speech onset and send only submitted commands to a separate server-chosen GPT voice planner. Reuse validated actions, chip controls and confirmation boundaries. Keep home, chat dictation and typed editing unchanged. Distinguish simulated transport, real service and physical microphone checks.
+
+# Xiaoyi Work · GPT generation and Live Edit
+
+- Use server-side OpenAI Responses for PPT and Markdown generation, slide layout, selling-point extraction and submitted Live Edit semantics. Keep image generation, independent poster services and input controls intact. No secret or personal credential path in tracked code, browser or logs. Local configuration may point to the user-designated external credential file.
+- Use the shared visible-object registry, bounded data and validated edits only. Preserve exact targets, user-confirmed materials, undo, and task/page/revision isolation. Never send interim speech, hover events or unconfirmed materials. Keep deterministic commands available offline and distinguish simulator tests from real API checks.
+- Work locally in codex/xiaoyi-poster-editor. No automatic push or deployment.
+
 # Xiaoyi Work · GitHub source and product documentation sync
 
 - User requested publishing the accumulated Xiaoyi Work changes, PRB and complete feature specification to purryc/mobile-input on codex/xiaoyi-poster-editor. This authorizes a normal push of the current branch only. Leave main and deployments unchanged.

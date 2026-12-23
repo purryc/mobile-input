@@ -101,7 +101,7 @@ export function editResultByName(
   raw: string,
   binding?: DocumentBinding,
 ): ResultEdit | undefined {
-  if (doc.kind === "slides") return;
+  if (doc.kind === "slides" || doc.kind === "prototype") return;
   const pointed = binding?.pointedId
     ? binding.targets.get(binding.pointedId)
     : undefined;

@@ -867,7 +867,7 @@ export function useWorkbuddyDemoController() {
   function send() {
     if (polish.pending) return;
     recommendations.pause();
-    void afterSpeech(() => {
+    void afterSpeech(async () => {
       const state = latest.current;
       const current = state?.drafts.find(d => d.id === state.active);
       if (
@@ -910,8 +910,17 @@ export function useWorkbuddyDemoController() {
         recommendations.resume();
         return;
       }
+      const handled = !current.materials.length && !current.captures?.length &&
+        await artifactCommand.current?.submit(current.text,binding);
+      const now = latest.current;
+      const draft = now?.drafts.find(d=>d.id===current.id);
+      if (handled==="cancel" || !now || now.active!==current.id || draft?.text!==current.text ||
+          (!handled && draft!==current)) {
+        recommendations.resume();
+        return;
+      }
       pendingTargets.current.delete(current.id);
-      if (!current.materials.length && !current.captures?.length && artifactCommand.current?.submit(current.text, binding)) {
+      if (handled) {
         update(current.id, d=>({...d, text:"", controls:[], parameters:[]}));
         recommendations.resume();
         setPanel(null);
@@ -938,8 +947,8 @@ export function useWorkbuddyDemoController() {
         requests: [request, ...current.requests],
       };
       if (current.sample) {
-        const drafts = [submitted, ...state.drafts.filter(d => d.id !== current.id)];
-        commit(ensurePromptSamples({ ...state, drafts }));
+        const drafts = [submitted, ...now.drafts.filter(d => d.id !== current.id)];
+        commit(ensurePromptSamples({ ...now, drafts }));
       } else {
         update(current.id, () => submitted);
       }
