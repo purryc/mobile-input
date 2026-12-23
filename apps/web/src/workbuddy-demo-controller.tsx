@@ -1,7 +1,6 @@
 import type { ArtifactCommand } from "./workbuddy-demo-results";
 import type { DocumentBinding } from "../../../packages/core/artifact-result-edit";
-import { ensurePromptSamples } from "./workbuddy-demo-samples";
-import {ensureSavedPresentationTask} from './presentation/seed';
+import { ensureDemoSamples, ensurePromptSamples } from "./workbuddy-demo-samples";
 import { useEffect, useRef, useState } from "react";
 import { uiText, useUILanguage } from "./i18n";
 import { useDemoRecommendations } from "./workbuddy-demo-recommendations";
@@ -163,7 +162,7 @@ export function useWorkbuddyDemoController() {
     clearingRef.current = true;
     setClearing(true);
     try {
-      const fresh = ensurePromptSamples(ensureSavedPresentationTask({ ...newDemoState(), archivedPosters: latest.current?.archivedPosters }));
+      const fresh = ensureDemoSamples({ ...newDemoState(), archivedPosters: latest.current?.archivedPosters });
       for (const controller of jobs.current.values()) controller.abort();
       jobs.current.clear();
       speechBinding.current = null;
@@ -189,7 +188,7 @@ export function useWorkbuddyDemoController() {
     let alive = true;
     void loadDemo()
       .then((value) => {
-        const restored = ensurePromptSamples(ensureSavedPresentationTask(value));
+        const restored = ensureDemoSamples(value);
         if (!restored.drafts.some(d => d.id === restored.active))
           restored.active = restored.drafts.find(d => d.sample === "slides")!.id;
         if (alive) {

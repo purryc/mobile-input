@@ -44,7 +44,7 @@ export interface DemoRequest {
   artifacts?: DemoArtifact[];
 }
 export interface DemoDraft {
-  sample?: "styles" | "prompt" | "poster" | "slides";
+  sample?: "styles" | "prompt" | "poster" | "slides" | "haidilao";
   title?: string;
   controls?: DemoControlBinding[];
   dismissedControls?: string[];

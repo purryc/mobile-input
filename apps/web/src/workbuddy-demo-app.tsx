@@ -229,7 +229,7 @@ export function WorkbuddyDemoApp() {
               >
                 <section className="demo-confirm">
                   <h2>{uiText("清理这份演示？")}</h2>
-                  <p>{uiText("将删除当前列表中的个人任务、材料和编辑记录，并重置两个示例。已隐藏的海报会保留。")}</p>
+                  <p>{uiText("将删除当前列表中的个人任务、材料和编辑记录，并重置所有示例。已隐藏的海报会保留。")}</p>
                   <div>
                     <button autoFocus disabled={clearing} onClick={() => setClearOpen(false)}>
                       {uiText("保留")}
@@ -250,7 +250,7 @@ export function WorkbuddyDemoApp() {
       >
         {liveDeck && artifact ? (
           <PresentationEditor key={artifact.id} deck={liveDeck} name={artifact.title}
-            onResults={liveDeck.source==="generated" ? ()=>setView({latest:latestRequest.id}) : undefined}
+            onResults={!draft.sample && liveDeck.source==="generated" ? ()=>setView({latest:latestRequest.id}) : undefined}
             change={modify=>update(draft.id,d=>({...d,requests:d.requests.map(r=>r.id===owner?.id?{
               ...r,artifacts:r.artifacts?.map(a=>a.id===artifact.id&&a.liveDeck?{...a,liveDeck:modify(a.liveDeck)}:a)
             }:r)}))}/>

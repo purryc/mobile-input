@@ -968,7 +968,7 @@ test("sidebar samples keep editable prompts separate from personal tasks and Liv
   const personal = page.getByRole("navigation", {name:"演示草稿"});
   const styles = samples.getByRole("button", {name:"文本样式对比"});
   const full = samples.getByRole("button", {name:"新任务 · Prompt 转 Chip"});
-  await expect(samples.getByRole("button")).toHaveCount(2);
+  await expect(samples.getByRole("button")).toHaveCount(3);
   await expect(styles).toHaveCount(0);
   await expect(page.locator(".wb-sidebar nav svg, .wb-history-item svg")).toHaveCount(0);
   await expect(editor(page)).toHaveAttribute("data-value", "");
@@ -987,7 +987,7 @@ test("sidebar samples keep editable prompts separate from personal tasks and Liv
   await samples.getByRole("button",{name:"编辑产品演示 PPT"}).click();
   await expect(page.locator(".ld-paper-host .ld-paper")).toHaveAttribute("data-page","cover");
   await page.reload();
-  await expect(samples.getByRole("button")).toHaveCount(2);
+  await expect(samples.getByRole("button")).toHaveCount(3);
   await full.click();
   await expect(editor(page)).toHaveAttribute("data-value", "我的对比文案，时长15分钟。");
   await page.route("**/api/workbuddy-demo/generate", route => route.fulfill({
@@ -1005,7 +1005,7 @@ test("sidebar samples keep editable prompts separate from personal tasks and Liv
   await expect(full).toBeVisible();
   await page.getByRole("button",{name:"清理演示",exact:true}).click();
   await page.getByRole("button",{name:"清理演示数据",exact:true}).click();
-  await expect(samples.getByRole("button")).toHaveCount(2);
+  await expect(samples.getByRole("button")).toHaveCount(3);
   await expect(personal.getByRole("button")).toHaveCount(0);
   await expect(page.locator(".wb-history > small").last()).toHaveText("任务 (0)");
   await expect(editor(page)).toHaveAttribute("data-value", "");

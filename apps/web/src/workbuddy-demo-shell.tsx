@@ -9,7 +9,7 @@ import {
   LayoutTemplate,
   PanelsTopLeft,
 } from "lucide-react";
-import { presentationPrompt } from "./workbuddy-demo-samples";
+import { orderingSampleTitle, presentationPrompt } from "./workbuddy-demo-samples";
 import { uiText } from "./i18n";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
@@ -20,6 +20,7 @@ import {
 const sampleItems = [
   { key: "prompt", label: "新任务 · Prompt 转 Chip" },
   { key: "slides", label: "编辑产品演示 PPT" },
+  { key: "haidilao", label: orderingSampleTitle },
 ] as const;
 
 interface SidebarProps {

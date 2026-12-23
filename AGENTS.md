@@ -1,3 +1,7 @@
+# Xiaoyi Work · Haidilao mini-program sample
+
+- Keep a ready-to-edit Haidilao ordering prototype next to the prompt and PPT samples. Reuse the declarative mini-program canvas, sitemap, Live controls and isolated preview. No live orders, external data or generation on opening. Preserve personal drafts, seed the sample once, restore edits on reload and reset it only on demo cleanup.
+
 # Xiaoyi Work · Live color feedback and plain-language rewrites
 
 - Show a collapsed, adjustable color chip on the active slide after explicit color commands, including repeats. A microphone level event alone may preview the pointed target but must not displace a completed or pending edit. Preserve actual target changes and blank-click dismissal.

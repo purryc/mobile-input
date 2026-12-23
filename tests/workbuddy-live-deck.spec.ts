@@ -918,7 +918,7 @@ test('existing persisted tasks upgrade once without losing edits or poster data'
  await page.getByRole("button",{name:"清理演示数据",exact:true}).click();
  await expect(page.getByLabel("保存状态")).toHaveText("保存在这台电脑");
  await page.reload();
- await expect(page.getByRole("navigation",{name:"示例任务"}).getByRole("button")).toHaveCount(2);
+ await expect(page.getByRole("navigation",{name:"示例任务"}).getByRole("button")).toHaveCount(3);
  const archived = await page.evaluate(async()=>{
    const db=await new Promise<IDBDatabase>(resolve=>{const r=indexedDB.open("workbuddy-standalone-demo-v1",1);r.onsuccess=()=>resolve(r.result)});
    const state:any=await new Promise(resolve=>{const r=db.transaction("state").objectStore("state").get("current");r.onsuccess=()=>resolve(r.result)});
@@ -2752,4 +2752,46 @@ test("blank clicks dismiss selected objects and chips without committing a previ
   await blank();
   await cleared();
   await expect(page.getByRole("switch",{name:"关闭 Live"})).toBeVisible();
+});
+
+test("Haidilao sample opens in Live Edit, previews a local order and resets independently", async ({page}) => {
+  await installVoice(page);
+  const generated:string[]=[];
+  page.on("request", r => { if(r.url().endsWith("/api/workbuddy-demo/generate")) generated.push(r.url()) });
+  await page.goto("/?language=zh");
+  const sample = page.getByRole("navigation", {name:"示例任务"}).getByRole("button",{name:"编辑海底捞订餐小程序"});
+  await sample.click();
+  await expect(page.locator(".wb-history > small").last()).toHaveText("任务 (0)");
+  await expect(page.locator(".proto-map button")).toHaveCount(3);
+  await expect(page.locator(".ld-thumbnails,.ld-page-nav")).toHaveCount(0);
+  await expect.poll(()=>item(page,"product").locator("img").evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
+  await page.screenshot({path:"artifacts/workbuddy-demo/evidence/haidilao-sample.png"});
+  const action=item(page,"action");
+  await page.locator(".ld-live").click();
+  await action.hover();
+  await say(page,["按钮文字改为下一步。"]);
+  await expect(action).toHaveText("下一步");
+  await page.locator(".ld-live").click();
+  await page.getByRole("button",{name:"编辑产品演示 PPT"}).click();
+  await expect(page.locator(".ld-thumbnails")).toBeVisible();
+  await page.reload();
+  await sample.click();
+  await expect(action).toHaveText("下一步");
+  await page.locator(".proto-play").click();
+  const dialog=page.getByRole("dialog",{name:"原型预览"});
+  await dialog.getByRole("button",{name:/麻辣双人餐/}).click();
+  await dialog.getByRole("button",{name:"下一步"}).click();
+  await dialog.getByPlaceholder("怎么称呼你？").fill("小林");
+  await dialog.getByPlaceholder("例如今天 18:30").fill("19:30");
+  await dialog.getByRole("button",{name:"核对订单"}).click();
+  for(const value of ["麻辣双人餐","小林","19:30"]) await expect(dialog).toContainText(value);
+  await dialog.getByRole("button",{name:"确认订餐"}).click();
+  await expect(dialog).toContainText("已模拟点击，未提交数据");
+  await dialog.getByRole("button",{name:"返回编辑"}).click();
+  await page.getByRole("button",{name:"清理演示",exact:true}).click();
+  await page.getByRole("button",{name:"清理演示数据",exact:true}).click();
+  await sample.click();
+  await expect(action).toHaveText("去选取餐时间");
+  await expect(page.locator(".ld-steps li")).toHaveCount(0);
+  expect(generated).toEqual([]);
 });
