@@ -22,6 +22,7 @@ const roots = [
   "tests/workbuddy-live-deck.spec.ts",
   "docs/xiaoyi-work-ppt-live.md",
   "docs/xiaoyi-work-prb.md",
+  "docs/PRD-xiaoyi-work-poster.md",
   "docs/xiaoyi-work-artifact-labels.md",
   "packages/core/artifact-targets.test.ts",
   "packages/core/artifact-result-edit.test.ts",
@@ -38,12 +39,15 @@ const roots = [
   "packages/core/workbuddy-demo-recommendations.test.ts",
   "docs/xiaoyi-work-specification.md",
   "docs/xiaoyi-work-handoff.en.md",
+  "docs/xiaoyi-work-handoff.zh.md",
+  "docs/xiaoyi-work-prd.zh.md",
+  "docs/xiaoyi-work-prd.en.md",
+  "apps/web/public/assets/workbuddy/meeting-cue.wav",
   "apps/web/src/workbuddy-demo-main.tsx",
   "apps/web/workbuddy-demo.html",
   "apps/web/widget-library.html",
   "apps/web/src/workbuddy-demo-library.tsx",
   ...bundledControls,
-  "docs/gemini-ui-handoff.en.md",
   "tests/workbuddy-widget-library.spec.ts",
   "vite.workbuddy-demo.config.ts",
   "playwright.workbuddy-demo.config.ts",
@@ -161,7 +165,7 @@ await writeFile(
 await cp(resolve(root, "docs/xiaoyi-work-polish-design-qa.md"), resolve(target, "design-qa.md"));
 await writeFile(
   resolve(target, "AGENTS.md"),
-  "# Xiaoyi Work standalone source handoff\n\nOnly this standalone Web app is included. Source is under apps/web/src, shared contracts under packages/core, local generation under scripts, hosted adapters under api. Do not add native/bridge services. Use npm ci, npm run check, npm test, npm run test:workbuddy-demo:service, npm run test:workbuddy-demo and npm run build:workbuddy-demo. Keep all credentials in environment or ignored artifacts/workbuddy-demo/google-api-key; never commit or publish them. Generated releases and evidence belong under artifacts/workbuddy-demo/.\n",
+  "# Xiaoyi Work standalone source handoff\n\nOnly this standalone Web app is included. Source is under apps/web/src, shared contracts under packages/core, local generation under scripts, hosted adapters under api. Do not add native/bridge services. Use npm ci, npm run check, npm test, npm run test:workbuddy-demo:service, npm run test:workbuddy-demo and npm run build:workbuddy-demo. Keep all credentials in server environment or ignored .env.local; never commit or publish them. Generated releases and evidence belong under artifacts/workbuddy-demo/.\n",
 );
 await writeFile(
   resolve(target, ".gitignore"),

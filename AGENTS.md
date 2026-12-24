@@ -1,3 +1,7 @@
+# Xiaoyi Work · canvas playback and export
+
+- Share one playback and export dialog across the current Live Edit and results canvases. Keep composition, asset rendering and recording in apps/web/src/presentation, with browser coverage in the existing workbuddy test suite. Preserve original previews, format downloads and editing history. Use the current artifact only, never capture the desktop, editor UI or microphone. Keep optional narration imports local and export the same frames as the preview. Cancel playback, recording and pending work on close. For the requested release, sync the reviewed branch and main, deploy the standalone snapshot to the existing xiaoyi-work Vercel project and verify public playback. Keep paired Chinese/English PRDs and handoff guides in docs/xiaoyi-work-{prd,handoff}.{zh,en}.md. Stage only clean standalone sources and checksums under artifacts/workbuddy-demo/release, and deliver a versioned folder inside Drive TEMP. Exclude credentials, machine links, draft data and recordings. Preserve local-only search on main.
+
 # Xiaoyi Work · verified main integration
 
 - Merge the published OpenAI Live Edit branch into main after verification. Keep the Component List source and local-only Web Search integration on main, the Work app's pinned 1.9.0-preview.3 dependency, home prompt styles and both browser suites. Keep the Vercel project and existing production address unchanged. Use the disposable merge worktree for validation, with generated artifacts under its ignored artifacts/ directory. Do not touch personal drafts or credentials.

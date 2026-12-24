@@ -1,0 +1,631 @@
+.ld-editor .ld-header > .vx-launch,
+.demo-app .wbf-file-meta > .vx-launch,
+.vx-dialog .vx-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #18243b;
+  background: linear-gradient(120deg, #f3fcff, #d9eafe 52%, #e5e4ff);
+  box-shadow:
+    0 3px 11px #377ee71a,
+    inset 0 1px 2px #ffffffbc;
+  border: 1px solid #bdddff;
+  border-radius: 12px;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 14px;
+  height: 36px;
+  flex: none;
+  width: auto;
+  padding: 0 14px;
+  margin-left: auto;
+}
+.ld-header .vx-launch svg,
+.wbf-file-meta .vx-launch svg,
+.vx-save svg {
+  color: #237bfa;
+}
+.ld-header .vx-launch:hover,
+.wbf-file-meta .vx-launch:hover,
+.vx-save:hover {
+  filter: saturate(1.35) brightness(0.98);
+}
+.ld-editor .ld-header :is(.proto-play, .ld-actions) + .vx-launch,
+.ld-editor .ld-header .vx-launch + button {
+  margin-left: 0;
+}
+.demo-app .wbf-file-meta > .vx-launch {
+  height: 31px;
+  padding: 0 10px;
+  font-size: 13px;
+  gap: 4px;
+  border-radius: 10px;
+}
+.demo-app .wbf-file-meta > span:first-child:has(~ .vx-launch) {
+  min-width: 0;
+}
+.demo-app .wbf-file-meta > button:has(~ .vx-launch),
+.demo-app .wbf-file-meta > .vx-launch ~ button {
+  flex: none;
+  white-space: nowrap;
+}
+.ld-editor,
+.wbf-document {
+  container-type: inline-size;
+  container-name: video-host;
+}
+@container video-host (max-width:520px) {
+  .ld-editor .ld-header > .vx-launch,
+  .demo-app .wbf-file-meta > .vx-launch {
+    padding: 0;
+    width: 32px;
+    height: 32px;
+  }
+  .vx-launch > span {
+    display: none;
+  }
+  .ld-editor .ld-header {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+}
+.vx-dialog {
+  width: min(988px, calc(100vw - 32px));
+  border: 0;
+  padding: 0;
+  margin: auto;
+  max-width: none;
+  max-height: calc(100dvh - 36px);
+  border-radius: 22px;
+  background: white;
+  color: #18243b;
+  font:
+    500 15px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    sans-serif;
+  box-shadow:
+    0 24px 86px #15284435,
+    0 0 0 1px #dce4ef;
+  overscroll-behavior: contain;
+}
+.vx-dialog::backdrop {
+  background: #15233b4d;
+  backdrop-filter: blur(2px);
+}
+.vx-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
+  min-height: 28px;
+  min-width: 28px;
+  border-radius: 8px;
+}
+.vx-dialog button:disabled {
+  opacity: 0.45;
+}
+.vx-dialog button:not(:disabled):hover {
+  background: #edf2fc;
+  color: #126ee8;
+}
+.vx-dialog :focus-visible,
+.vx-dialog label:focus-within {
+  outline: 2px solid #68adff;
+  outline-offset: 2px;
+}
+.vx-dialog label :focus-visible {
+  outline: none;
+}
+.vx-sheet > header,
+.vx-sheet > footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 24px;
+  height: 66px;
+  background: white;
+}
+.vx-sheet > header {
+  border-bottom: 1px solid #e0e6ef;
+  font-size: 20px;
+}
+.vx-sheet > header > svg {
+  color: #237bfa;
+}
+.vx-sheet > header button {
+  margin-left: auto;
+}
+.vx-sheet > footer {
+  border-top: 1px solid #e0e6ef;
+  height: 72px;
+  color: #526078;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+.vx-sheet > footer > button {
+  padding: 0 18px;
+  height: 40px;
+  white-space: nowrap;
+}
+.vx-dialog .vx-save {
+  font-size: 16px;
+  height: 42px;
+  margin-left: 0;
+  min-width: 132px;
+}
+.vx-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-right: auto;
+  color: #18243b;
+  cursor: text;
+}
+.vx-name input {
+  field-sizing: content;
+  width: 12em;
+  border: 0;
+  background: none;
+  color: inherit;
+  min-width: 2em;
+  max-width: 35vw;
+  font-weight: 500;
+}
+.vx-name svg {
+  margin-left: 12px;
+  color: #7785a0;
+  flex: none;
+}
+.vx-body {
+  display: grid;
+  grid-template-columns: 47.6% 52.4%;
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.vx-left,
+.vx-right {
+  display: flex;
+  flex-direction: column;
+  color: #526078;
+  min-width: 0;
+  padding: 20px 24px;
+  justify-content: space-between;
+  gap: 12px;
+}
+.vx-left {
+  background: #f7f9fc;
+  border-right: 1px solid #e0e6ef;
+}
+.vx-left > .vx-sequence,
+.vx-track,
+.vx-right > div > div,
+.vx-colors label,
+.vx-number,
+.vx-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vx-sequence b {
+  margin-right: auto;
+  white-space: nowrap;
+  font-size: 17px;
+  color: #18243b;
+}
+.vx-sequence .vx-select {
+  width: 45%;
+  max-width: 210px;
+}
+.vx-sequence svg {
+  width: 20px;
+}
+.vx-dialog :is(select, .vx-annotation > input, .vx-number, .vx-colors label, .vx-file, .vx-caption) {
+  border: 1px solid #dfe8f4;
+  border-radius: 10px;
+  background: #f4f8fc;
+  color: #18243b;
+  min-width: 0;
+  font: inherit;
+  height: 36px;
+  padding: 0 10px;
+}
+.vx-select {
+  position: relative;
+  display: block;
+  min-width: 0;
+  border-radius: 10px;
+}
+.vx-dialog .vx-select select {
+  width: 100%;
+  appearance: none;
+  cursor: pointer;
+  padding-right: 30px;
+  text-overflow: ellipsis;
+}
+.vx-select svg {
+  position: absolute;
+  right: 8px;
+  top: 10px;
+  pointer-events: none;
+}
+.vx-dialog .vx-left :is(select, .vx-caption, .vx-file) {
+  background: white;
+}
+.vx-player {
+  background: #0e1629;
+  border-radius: 12px;
+  padding: 6px 6px 0;
+  color: white;
+  min-width: 0;
+}
+.vx-player canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16/9;
+  object-fit: contain;
+  height: auto;
+  border-radius: 7px;
+}
+.vx-player > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding-inline: 3px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.vx-player svg {
+  width: 17px;
+}
+.vx-dialog input[type="range"] {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  cursor: pointer;
+  height: 22px;
+  color: #3388fc;
+}
+.vx-dialog .vx-player input[type="range"] {
+  color: #abcaff;
+}
+.vx-dialog input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  box-shadow: 0 1px 2px #15334b33;
+  border-radius: 50%;
+  background: currentColor;
+}
+.vx-dialog input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.vx-file,
+.vx-colors label {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.vx-file span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vx-file input,
+.vx-colors input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.vx-track > span {
+  flex: none;
+}
+.vx-track > span:last-of-type {
+  margin-left: auto;
+}
+.vx-track .vx-toggle {
+  width: 42px;
+  min-height: 24px;
+  background: #b7c3d2;
+  border-radius: 20px;
+  justify-content: start;
+  padding: 3px;
+}
+.vx-track .vx-toggle[aria-checked="true"] {
+  background: #2986fd;
+  justify-content: end;
+}
+.vx-track .vx-toggle::after {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: white;
+  border-radius: 50%;
+}
+.vx-dialog .vx-track .vx-toggle:hover {
+  background: #357fed;
+}
+.vx-dialog .vx-caption {
+  width: 100%;
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+.vx-right > div {
+  display: grid;
+  grid-template-columns: 21% minmax(0, 1fr);
+  align-items: center;
+}
+.vx-right > div > span {
+  padding-right: 4px;
+  font-size: 14px;
+}
+.vx-right > hr {
+  border: 0;
+  border-top: 1px solid #e0e6ef;
+  margin: 3px 0;
+}
+.vx-target .vx-select,
+.vx-params .vx-select {
+  flex: 1;
+}
+.vx-target span {
+  margin-left: 8px;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.vx-dialog .vx-number {
+  width: 92px;
+  gap: 0;
+  color: #526078;
+}
+.vx-number input {
+  color: #18243b;
+  background: none;
+  border: 0;
+  width: 100%;
+  min-width: 0;
+}
+.vx-options {
+  background: #f0f4f9;
+  border-radius: 11px;
+  padding: 3px;
+  gap: 0 !important;
+}
+.vx-options button {
+  flex: 1;
+  min-height: 32px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.vx-options button[aria-pressed="true"] {
+  background: white;
+  border-color: #cce4ff;
+  color: #146ce1;
+  font-weight: 600;
+  box-shadow: 0 1px 4px #17418214;
+}
+.vx-right .vx-colors {
+  justify-content: space-between;
+  padding-left: 4px;
+  gap: 5px;
+}
+.vx-colors button {
+  min-width: 0;
+  min-height: 0;
+  width: min(8%, 24px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: white;
+}
+.vx-colors button[aria-pressed="true"] {
+  outline: 2px solid #3180f0;
+  outline-offset: 2px;
+}
+.vx-dialog .vx-colors label {
+  font:
+    13px ui-monospace,
+    monospace;
+  justify-content: space-between;
+  gap: 10px;
+}
+.vx-annotation > input {
+  flex: 1;
+}
+.vx-annotation .vx-select {
+  width: 30%;
+}
+.vx-params input[type="range"] {
+  margin-right: 12px;
+}
+.vx-stage {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  pointer-events: none;
+}
+.vx-stage > div {
+  overflow: hidden;
+  background: white;
+  position: relative;
+  color: #29313c;
+}
+.vx-stage .ld-paper {
+  border-radius: 0;
+  box-shadow: none;
+}
+.vx-stage .ld-paper .ld-object.ld-text {
+  scrollbar-width: none;
+  overflow: hidden;
+}
+.vx-stage .web-deck-page {
+  font-size: 28px;
+}
+.vx-document {
+  padding: 56px 80px;
+  white-space: pre;
+}
+.vx-document > div {
+  margin-bottom: 20px;
+}
+.vx-picture,
+.vx-picture > * {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.vx-loading {
+  min-height: 300px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+}
+.vx-loading > svg,
+.vx-save .lucide-loader-circle {
+  animation: vx-spin 1s linear infinite;
+}
+@keyframes vx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.vx-dialog [role="alert"] {
+  color: #ac2828;
+  padding: 8px 24px;
+}
+.vx-dialog[data-full] {
+  width: 100vw;
+  max-height: 100dvh;
+  border-radius: 0;
+}
+.vx-dialog[data-full] :is(.vx-sheet > header, .vx-sheet > footer, .vx-right, .vx-left > :not(.vx-player)) {
+  display: none;
+}
+.vx-dialog[data-full] :is(.vx-body, .vx-left) {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+.vx-dialog[data-full] .vx-player {
+  border-radius: 0;
+}
+.vx-dialog[data-full] canvas {
+  height: calc(100dvh - 48px);
+}
+@media (max-width: 910px) {
+  .vx-left,
+  .vx-right {
+    padding: 16px 14px;
+    font-size: 14px;
+  }
+  .vx-right > div {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+  .vx-dialog .vx-number {
+    width: 74px;
+    padding-inline: 6px;
+  }
+  .vx-dialog .vx-colors label {
+    padding-inline: 6px;
+    gap: 5px;
+  }
+}
+@media (max-width: 780px) {
+  .vx-dialog {
+    width: min(530px, calc(100vw - 16px));
+    max-height: calc(100dvh - 16px);
+  }
+  .vx-body {
+    display: block;
+  }
+  .vx-sheet > header,
+  .vx-sheet > footer {
+    padding-inline: 12px;
+    height: 58px;
+    gap: 6px;
+  }
+  .vx-sheet > footer > button {
+    padding: 0 6px;
+  }
+  .vx-dialog .vx-save {
+    min-width: 108px;
+    font-size: 14px;
+  }
+  .vx-right > div {
+    grid-template-columns: 65px minmax(0, 1fr);
+  }
+  .vx-annotation .vx-select {
+    width: 32%;
+  }
+  .vx-dialog .vx-select select {
+    padding-inline: 5px 20px;
+  }
+  .vx-select svg {
+    right: 4px;
+  }
+  .vx-name svg,
+  .vx-sheet > footer > svg {
+    display: none;
+  }
+  .vx-sequence b {
+    font-size: 15px;
+  }
+}
+@media (max-width: 410px) {
+  .vx-right > div {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .vx-player > div {
+    gap: 3px;
+  }
+  .vx-left .vx-sequence {
+    gap: 2px;
+  }
+  .vx-track {
+    gap: 5px;
+  }
+}
+
+@supports (field-sizing: content) {
+  .vx-name input {
+    width: auto;
+  }
+}
+.vx-track .vx-select {
+  flex: none;
+}
+.vx-file {
+  max-width: 35%;
+  flex: 0 1 auto;
+}
+.vx-file input::file-selector-button {
+  cursor: pointer;
+}
+@media (max-width: 410px) {
+  .vx-track {
+    flex-wrap: wrap;
+  }
+  .vx-track .vx-file {
+    font-size: 13px;
+    padding: 0 6px;
+  }
+}

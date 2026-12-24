@@ -605,3 +605,79 @@ test("GPT document rewrite uses the existing object ID and undo without a second
   await expect(last).toHaveText("准备发布材料。");
   expect(generations).toBe(1);
 });
+
+test("video sheet uses current results, isolates clip changes and exports a playable MP4", async ({page})=>{
+  await page.route("**/api/workbuddy-demo/generate",route=>result(route));
+  await page.goto("/");
+  await editor(page).fill("制作两页产品发布 PPT、一份发布方案和一张海报");
+  await send(page);
+  const open=async()=>{
+    await page.getByRole("button",{name:"播放与导出"}).click();
+    const d=page.getByRole("dialog",{name:"生成讲解视频"});
+    await expect(d.locator(".vx-player canvas")).toBeVisible();
+    return d;
+  };
+  const sheet=await open();
+  await expect(sheet.getByLabel("选择片段")).toContainText("新品亮相");
+  await sheet.getByLabel("文字标注").fill("现场介绍");
+  await sheet.getByRole("button",{name:"聚光"}).click();
+  await sheet.getByLabel("下一片段").click();
+  await expect(sheet.getByLabel("文字标注")).toHaveValue("");
+  await sheet.getByLabel("上一片段").click();
+  await expect(sheet.getByLabel("文字标注")).toHaveValue("现场介绍");
+  await sheet.getByRole("button",{name:"播放",exact:true}).click();
+  await expect(sheet.getByRole("button",{name:"暂停"})).toBeVisible();
+  await sheet.getByLabel("暂停").click();
+  await sheet.getByLabel("全屏预览").click();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).not.toBeVisible();
+  await expect(page.locator(".ld-paper-host h1")).toHaveText("新品亮相");
+  await returnToResults(page);
+  await open();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab",{name:"发布方案"}).click();
+  await open();
+  await expect(sheet.getByLabel("高亮对象")).toContainText("正文");
+  await sheet.getByLabel("文件名").fill("讲解");
+  await sheet.getByLabel("片段时长",{exact:true}).fill("2");
+  await sheet.getByRole("switch",{name:"同步字幕"}).click();
+  await expect(sheet.getByLabel("片段字幕")).toBeDisabled();
+  const [file]=await Promise.all([page.waitForEvent("download"),sheet.getByRole("button",{name:"导出视频"}).click()]);
+  expect(file.suggestedFilename()).toBe("讲解.mp4");
+  const {readFile}=await import("node:fs/promises");
+  const bytes=await readFile(await file.path());
+  expect(bytes.toString("ascii",4,8)).toBe("ftyp");
+  const info=await page.evaluate(async base64=>{
+    const v=document.createElement("video");
+    v.src="data:video/mp4;base64,"+base64;
+    await new Promise((resolve,reject)=>{v.onloadeddata=resolve;v.onerror=reject});
+    return [v.videoWidth,v.videoHeight,v.duration];
+  },bytes.toString("base64"));
+  expect(info).toEqual([1280,720,2]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab",{name:"发布海报"}).click();
+  await open();
+  await expect(sheet.getByLabel("高亮对象")).toContainText("图片");
+});
+
+for (const [task, width] of [["编辑产品演示 PPT",1280],["编辑海底捞订餐小程序",720]] as const) {
+  test("video sheet from "+task+" supports narrow windows and cancel",async({page})=>{
+    await page.goto("/");
+    await page.getByText(task,{exact:true}).first().click();
+    await page.locator(".ld-header .vx-launch").click();
+    const dialog=page.locator(".vx-dialog");
+    await expect(dialog.locator(".vx-player canvas")).toHaveAttribute("width",String(width));
+    for(const w of [1440,810,540,375]){
+      await page.setViewportSize({width:w,height:768});
+      expect(await dialog.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect(dialog.getByRole("button",{name:"导出视频"})).toBeInViewport();
+    }
+    await dialog.locator(".vx-save").click();
+    await dialog.getByRole("button",{name:"停止导出"}).click();
+    await expect(dialog.locator(".vx-save")).toBeEnabled();
+    await dialog.getByRole("button",{name:"取消"}).click();
+    await expect(dialog).toHaveCount(0);
+  });
+}

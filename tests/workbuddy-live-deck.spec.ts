@@ -153,7 +153,9 @@ test("compact history shows only the latest step and spins only during processin
 
 test("history widgets follow the clicked blue value, with page count only below the slide", async ({page}) => {
   await open(page);
-  await expect(page.locator(".ld-header")).toHaveText("华为折叠 PC · 产品演示");
+  await expect(page.locator(".ld-header .ld-heading")).toHaveText("华为折叠 PC · 产品演示");
+  await expect(page.locator(".ld-header")).not.toContainText(/1\s*\/\s*5/);
+  await expect(page.locator(".ld-header").getByRole("button", { name: "播放与导出" })).toBeVisible();
   await expect(page.locator(".ld-page-nav")).toContainText("第 1 页 / 共 5 页");
   await type(page, "标题改为红色");
   const values = page.locator(".ld-step-value");
@@ -1062,8 +1064,9 @@ test("Live Edit scans a handwritten flow on the existing fifth slide and restore
   await expect(page.locator(".ld-thumbnails > button")).toHaveCount(5);
   await expect(page.locator(".ld-thumbnails [data-page=workflow] [data-role=flow]")).toHaveCount(0);
   const headerButtons = page.locator(".ld-header").getByRole("button");
-  await expect(headerButtons).toHaveCount(1);
-  await expect(headerButtons).toHaveAccessibleName("展开对话");
+  await expect(headerButtons).toHaveCount(2);
+  await expect(headerButtons.first()).toHaveAccessibleName("播放与导出");
+  await expect(headerButtons.last()).toHaveAccessibleName("展开对话");
   const command = "第五页加上我的手写流程。";
   await say(page, [command], [false]);
   await expect(page.locator(".ld-page-nav")).toContainText("第 1 页 / 共 5 页");
@@ -1072,7 +1075,7 @@ test("Live Edit scans a handwritten flow on the existing fifth slide and restore
   await openCanvasChip(page);
   await expect(scanner).toHaveAttribute("data-phase","preview");
   await expect(page.locator(".ld-page-nav")).toContainText("第 5 页 / 共 5 页");
-  await expect(headerButtons).toHaveCount(1);
+  await expect(headerButtons).toHaveCount(2);
   await expect(item(page,"title")).toHaveText("业务流程图");
   await expect(item(page,"flow")).toHaveCount(0);
   await expect(button("文档扫描")).toHaveAttribute("aria-pressed","true");
@@ -1100,7 +1103,7 @@ test("Live Edit scans a handwritten flow on the existing fifth slide and restore
   const titleBox = (await item(page,"title").boundingBox())!;
   expect((await diagram.boundingBox())!.y).toBeGreaterThan(titleBox.y + titleBox.height);
   await expect(button("第 5 页 业务流程图")).toBeVisible();
-  await expect(headerButtons).toHaveCount(1);
+  await expect(headerButtons).toHaveCount(2);
   await expect(page.locator(".ld-thumbnails > button")).toHaveCount(5);
   await expect(item(page,"page-number")).toHaveText("05 / 05");
   await expect.poll(cameras).toBe(0);
@@ -2659,6 +2662,10 @@ for(const platform of ["web","mini"])test("generated "+platform+" prototype shar
   await expect(item(page,"product").locator("img")).toHaveAttribute("src",/^data:image\/svg/);
   await expect(item(page,"brand-mark").locator("svg path")).toHaveCount(1);
   const action=item(page,"action");
+  await page.locator(".ld-header .vx-launch").click();
+  await expect(page.locator(".vx-player canvas")).toHaveAttribute("width",platform==="mini"?"720":"1280");
+  await expect(page.getByLabel("选择片段")).toContainText("填写信息");
+  await page.keyboard.press("Escape");
   await page.locator(".ld-live").click();
   await action.hover();
   await expect(page.locator(".artifact-hover-label")).toHaveText("按钮");
@@ -3089,4 +3096,26 @@ test("only the model can ask Live to continue an unfinished command", async ({pa
   await say(page,["把这个改成","红色"]);
   await expect(item(page,"title")).toHaveAttribute("data-color","#B82D31");
   expect(calls).toEqual(["把这个改成","把这个改成红色"]);
+});
+
+test("video sheet starts on the selected canvas object and keeps slide and draft on close", async ({page}) => {
+  await open(page);
+  await go(page, 4);
+  await item(page, "step-title2").click();
+  await field(page).fill("稍后调整");
+  await page.getByRole("button", {name: "播放与导出"}).click();
+  const sheet = page.getByRole("dialog", {name: "生成讲解视频"});
+  await expect(sheet.getByLabel("选择片段")).toHaveValue("3");
+  await expect(sheet.getByLabel("高亮对象")).toHaveValue("step-title2");
+  await sheet.getByLabel("导入旁白").setInputFiles("apps/web/public/assets/workbuddy/meeting-cue.wav");
+  await expect(sheet.locator(".vx-file")).toContainText("meeting-cue.wav");
+  await sheet.getByLabel("旁白语言").selectOption("en");
+  await expect(sheet.locator(".vx-file")).not.toContainText("meeting-cue.wav");
+  await sheet.getByLabel("旁白语言").selectOption("zh-CN");
+  await expect(sheet.locator(".vx-file")).toContainText("meeting-cue.wav");
+  await sheet.getByLabel("下一片段").click();
+  await page.keyboard.press("Escape");
+  await expect(sheet).not.toBeVisible();
+  await expect(page.locator(".ld-page-nav")).toContainText("第 4 页 / 共 5 页");
+  await expect(field(page)).toHaveValue("稍后调整");
 });

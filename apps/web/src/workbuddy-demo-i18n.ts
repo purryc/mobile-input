@@ -115,3 +115,20 @@ registerUILabels({
 registerUILabels({'恢复原文':'Restore original'});
 
 registerUILabels({'停止润色':'Stop polishing','停止':'Stop'});
+
+registerUILabels({
+ "播放与导出":"Play & export","生成讲解视频":"Create walkthrough video","片段预览":"Preview","选择片段":"Choose scene",
+ "上一片段":"Previous scene","下一片段":"Next scene","正在准备画面":"Preparing scenes","画面加载失败，请重试":"Could not load scenes. Try again.",
+ "播放":"Play","暂停":"Pause","播放位置":"Seek","静音":"Mute","取消静音":"Unmute","全屏预览":"Full screen","退出全屏":"Exit full screen",
+ "旁白":"Voice","中文":"Chinese","英文":"English","旁白语言":"Voice track","导入旁白":"Import voice track","导入音频":"Import audio","移除旁白":"Remove audio",
+ "同步字幕":"Captions","片段字幕":"Scene caption","高亮对象":"Target","触发时点":"Onset","无":"None","高亮样式":"Highlight",
+ "圈选":"Circle","方框":"Box","下划线":"Underline","聚光":"Spotlight","高亮颜色":"Color","自定义颜色":"Custom color",
+ "文字标注":"Label","添加标注":"Add label","标注位置":"Position","左上方":"Top left","右上方":"Top right","左下方":"Bottom left","右下方":"Bottom right",
+ "标注箭头":"Pointer","无箭头":"None","箭头":"Arrow","镜头运动":"Camera","固定":"Static","平移":"Pan","拉近":"Zoom in","拉回":"Zoom out",
+ "运动时长":"Duration","调节运动时长":"Motion duration","入场动画":"Entrance","从下向上":"Slide up","从左向右":"Slide right","淡入":"Fade in",
+ "入场时长":"Entrance duration","片段时长":"Scene length","调节片段时长":"Adjust duration","秒":"s","文件名":"Filename","停止导出":"Stop export","导出视频":"Export video",
+ "请导入可播放的音频，单段不超过 5 分钟、25 MB":"Choose a playable file up to 5 minutes and 25 MB.",
+ "导出失败，请使用新版 Chrome 重试":"Export failed. Retry in an updated Chrome browser.",
+ "请使用支持 H.264 编码的新版 Chrome 或 Safari 导出":"Use a recent Chrome or Safari with H.264 support.",
+ "浏览器不支持 AAC 编码，请更换浏览器或移除旁白":"AAC is unavailable. Use a different browser or remove narration."
+});
