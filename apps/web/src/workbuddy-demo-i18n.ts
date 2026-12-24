@@ -1,10 +1,15 @@
 import {registerUILabels} from './i18n';
 registerUILabels({
+'示例任务':'Sample tasks','新任务 · Prompt 转 Chip':'New task · Prompt to Chip',
+'编辑产品演示 PPT':'Product slides',
+'编辑海底捞订餐小程序':'Edit Haidilao ordering mini app',
 '首页输入框控件样式':'Home prompt controls','蓝色文字':'Blue text','加粗文字':'Bold text','黑色下划线':'Black underline',
+'将删除当前列表中的个人任务、材料和编辑记录，并重置所有示例。已隐藏的海报会保留。':'Delete visible personal tasks, materials and edits, and reset all samples. Hidden posters will be preserved.',
+'示例初始化失败，演示数据已保留，请重试。':'Could not restore the samples. Your demo data is preserved; please retry.',
 '小艺Work':'Xiaoyi Work','多模态输入':'Multimodal input','小艺形象':'Xiaoyi mascot',
 '轻松工作，就用小艺Work':'Work made easy with Xiaoyi Work',
-'快捷创作':'Quick create','文档生成':'Documents','演示文稿':'Presentations','图片生成':'Images',
-'帮我生成一份文档':'Create a document for me','帮我制作一份演示文稿':'Create a presentation for me','帮我生成一张图片':'Generate an image for me',
+'快捷创作':'Quick create','文档生成':'Documents','演示文稿':'Presentations','Web / 小程序':'Web / Mini app','交互原型':'Interactive prototype','制作原型配图':'Creating the hero image','改用主题矢量插画':'Using a vector illustration','设计原型页面与交互':'Designing screens and interactions',
+'帮我生成一份文档':'Create a document for me','帮我制作一份演示文稿':'Create a presentation for me','帮我设计一个交互原型，':'Design an interactive prototype for ',
 '今天帮你做些什么？':'What can I help you with today?',
 
 '摄像头预览无法播放，请重试或选择本地图片。':'Camera preview failed. Retry or choose a local image.',
@@ -21,7 +26,7 @@ registerUILabels({
 '颜色选择':'Color picker','主题色':'Theme color','演讲时长':'Presentation duration','布局草图':'Layout sketch','字体':'Text color','颜色':'Color','参考资料':'Reference files',
 'PDF、TXT、Markdown · 单份最多 8 MB':'PDF, TXT, Markdown · Up to 8 MB per file',
 '小艺Work 任务输入区':'Xiaoyi Work task composer','小艺Work 任务输入':'Xiaoyi Work task input','参考文件':'Reference file','开始语音输入':'Start voice input','停止语音输入':'Stop voice input','发送请求':'Send request','已确认的材料':'Confirmed attachments',
-'发送后使用 Gemini 生成成果，材料仅用于当前任务。':'Send to generate with Gemini. Materials are used for this request.',
+'GPT 可生成可编辑的演示文稿、文档和 Web／小程序原型。':'GPT creates editable slides, documents, web and mini app prototypes.',
 '张图片待确认':'image(s) awaiting confirmation','布局草图待确认':'Layout sketch awaiting confirmation','展开侧栏':'Expand sidebar',
 '本演示仅展示任务输入。':'This shortcut is not available in this demo. Use the task composer.',
 '新建演示':'New demo','搜索演示草稿':'Search drafts','演示草稿':'Demo drafts','空间 (0)':'Spaces (0)','陈朗':'Demo user','当前没有新消息。':'No new notifications.',
@@ -77,7 +82,9 @@ registerUILabels({
 '单份材料最多 8 MB，请压缩后重试':'Each attachment must be under 8 MB. Compress it and retry.',
 '材料无效；支持 PDF、TXT、Markdown、PNG、JPEG、WebP':'Unsupported attachment. Use PDF, TXT, Markdown, PNG, JPEG or WebP.',
 '单份材料必须小于 8 MB，且内容完整':'Each attachment must be complete and under 8 MB.',
-'未能理解成果类型，请明确需要演示文稿、文档或图片后重试':'Specify whether you need slides, a document or an image, then retry.',
+'未能理解成果类型，请明确需要演示文稿、文档或网页原型后重试':'Specify whether you need slides, a document or an interactive prototype, then retry.',
+'暂不生成独立图片或海报，请改为创建可编辑的网页、小程序原型、演示文稿或文档':'Choose a web or mini app prototype, slides or a document. Standalone images and posters are unavailable.',
+'原型页面或跳转不完整，请重试':'Incomplete screens or navigation. Please retry.',
 '模型未返回可用图片，请重试':'No usable image was returned. Please retry.',
 '文档内容不完整，请重试':'The document is incomplete. Please retry.'
 });

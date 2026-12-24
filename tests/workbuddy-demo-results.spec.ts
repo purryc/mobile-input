@@ -1,4 +1,6 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
+import { mockEditModel } from "./fixtures/edit-model";
+test.beforeEach(mockEditModel);
 const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
 const editor = (page: Page) =>
@@ -69,7 +71,11 @@ async function result(route: Route, kinds = ["slides", "document", "image"]) {
         .join("\n") + "\n",
   });
 }
-test("Send opens tablet task/results layout; slides, document and image edit, undo, playback, download and refresh", async ({
+async function returnToResults(page: Page) {
+  await expect(page.locator(".ld-paper-host section h1")).toBeVisible();
+  await page.getByRole("button", { name:"返回任务成果" }).click();
+}
+test("Send opens Live and returns to tablet task/results layout; slides, document and image edit, undo, playback, download and refresh", async ({
   page,
 }) => {
   let calls = 0;
@@ -82,6 +88,7 @@ test("Send opens tablet task/results layout; slides, document and image edit, un
     "制作两页产品发布 PPT、一份发布方案和一张海报，主题色用绿色。",
   );
   await send(page);
+  await returnToResults(page);
   await expect(page.locator(".wb-task-layout")).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(3);
   await expect(
@@ -91,19 +98,17 @@ test("Send opens tablet task/results layout; slides, document and image edit, un
     page.getByRole("complementary", { name: "成果预览", exact: true }),
   ).toBeVisible();
   await expect(editor(page)).toHaveAttribute("data-value", "");
-  const title = page.getByRole("textbox", {
-    name: "网页幻灯片标题",
-    exact: true,
-  });
-  await title.fill("新的产品标题");
-  await title.blur();
+  await page.getByRole("button",{name:"Live Edit", exact:true}).click();
+  const title=page.locator(".ld-paper-host h1");
+  await title.click();
+  const edit=page.getByRole("textbox",{name:"PPT 修改要求"});
+  await edit.fill("改为新的产品标题");
+  await edit.press("Enter");
   await expect(title).toHaveText("新的产品标题");
-  await page.getByRole("button", { name: "撤销成果编辑" }).click();
+  await page.getByRole("button",{name:"撤销第1页主标题"}).click();
   await expect(title).toHaveText("新品亮相");
-  await page.getByRole("button", { name: "重做成果编辑" }).click();
+  await page.getByRole("button",{name:"重做第1页主标题"}).click();
   await expect(title).toHaveText("新的产品标题");
-  await page.getByRole("button", { name: "页面设置", exact: true }).click();
-  await page.getByRole("combobox", { name: "页面布局" }).selectOption("cards");
   await page.getByRole("button", { name: "放映", exact: true }).click();
   await expect(
     page.getByRole("dialog", { name: "演示文稿放映" }),
@@ -113,9 +118,15 @@ test("Send opens tablet task/results layout; slides, document and image edit, un
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const htmlDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "下载成果" }).click();
+  await page.getByRole("button", { name: "下载 HTML" }).click();
+  await returnToResults(page);
   expect((await htmlDownload).suggestedFilename()).toMatch(/\.html$/);
   await page.getByRole("tab", { name: "发布方案", exact: true }).click();
+  const doc = page.locator(".wb-markdown-direct");
+  await doc.locator("h1").hover();
+  await expect(doc.locator(".artifact-hover-label")).toHaveText("主标题");
+  await doc.locator("p").first().hover();
+  await expect(doc.locator(".artifact-hover-label")).toHaveText("正文 1");
   await page.getByRole("button", { name: "编辑 Markdown" }).click();
   await page
     .getByRole("textbox", { name: "Markdown 源文档" })
@@ -127,6 +138,8 @@ test("Send opens tablet task/results layout; slides, document and image edit, un
   await expect(
     page.getByRole("img", { name: "发布海报", exact: true }),
   ).toBeVisible();
+  await page.locator(".demo-generated-image img").hover();
+  await expect(page.locator(".demo-generated-image .artifact-hover-label")).toHaveText("图片");
   const imageDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "下载成果" }).click();
   expect((await imageDownload).suggestedFilename()).toMatch(/\.png$/);
@@ -135,7 +148,7 @@ test("Send opens tablet task/results layout; slides, document and image edit, un
     path: "artifacts/workbuddy-demo/evidence/generated-desktop.png",
   });
   await page.setViewportSize({ width: 1024, height: 768 });
-  await expect(page.getByRole("button", { name: "下载成果" })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Live Edit" })).toBeInViewport();
   await expect(
     page.getByRole("button", { name: "开始语音输入", exact: true }),
   ).toBeInViewport();
@@ -159,9 +172,8 @@ test("Send opens tablet task/results layout; slides, document and image edit, un
   await page.getByRole("button", { name: "关闭辅助输入" }).click();
   await expect(page.getByLabel("保存状态")).toHaveText("保存在这台电脑");
   await page.reload();
-  await expect(
-    page.getByRole("textbox", { name: "网页幻灯片标题", exact: true }),
-  ).toHaveText("新的产品标题");
+  await expect(title).toHaveText("新的产品标题");
+  await returnToResults(page);
   await page.getByRole("tab", { name: "发布方案", exact: true }).click();
   await expect(
     page.getByRole("complementary", { name: "成果预览", exact: true }),
@@ -311,6 +323,26 @@ test('English result workspace translates controls without rewriting authored co
   await page.goto('/');
   await page.getByRole('textbox',{name:'Xiaoyi Work task input',exact:true}).fill('Create an English product presentation with a blue theme.');
   await page.getByRole('button',{name:'Send request',exact:true}).click();
+  await returnToResults(page);
+  // Reopen the same saved fixture in its pre-Live format, to verify legacy editing.
+  await expect(page.locator('.demo-save-state')).not.toContainText(/Saving|正在保存/);
+  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+    const db=indexedDB.open("workbuddy-standalone-demo-v1");
+    db.onsuccess=()=>{
+      const tx=db.result.transaction("state","readwrite"), store=tx.objectStore("state");
+      const read=store.get("current");
+      read.onsuccess=()=>{
+        const saved=read.result;
+        const draft=saved.drafts.find((d:any)=>d.id===saved.active);
+        delete draft.requests[0].artifacts[0].liveDeck;
+        store.put(saved,"current");
+      };
+      tx.oncomplete=()=>{db.result.close();resolve()};
+      tx.onabort=()=>reject(tx.error);
+    };
+    db.onerror=()=>reject(db.error);
+  }));
+  await page.reload();
   await expect(page.getByRole('button',{name:'Download result'})).toBeVisible();
   await expect(page.getByRole('textbox',{name:'Slide title',exact:true})).toHaveText('新品亮相');
   await page.screenshot({path:'artifacts/workbuddy-demo/evidence/english-results.png'});
@@ -319,6 +351,20 @@ test('English result workspace translates controls without rewriting authored co
   await page.getByRole('button',{name:'关闭设置'}).click();
   await expect(page.getByRole('textbox',{name:'网页幻灯片标题',exact:true})).toHaveText('新品亮相');
   await expect(page.getByRole('button',{name:'下载成果'})).toBeVisible();
+  const title = page.getByRole("textbox", {
+    name: "网页幻灯片标题",
+    exact: true,
+  });
+  await title.fill("新的产品标题");
+  await title.blur();
+  await expect(title).toHaveText("新的产品标题");
+  await page.getByRole("button", { name: "撤销成果编辑" }).click();
+  await expect(title).toHaveText("新品亮相");
+  await page.getByRole("button", { name: "重做成果编辑" }).click();
+  await expect(title).toHaveText("新的产品标题");
+  await page.getByRole("button", { name: "页面设置", exact: true }).click();
+  await page.getByRole("combobox", { name: "页面布局" }).selectOption("cards");
+
 });
 
 for (const size of [{width:1440,height:960},{width:1280,height:800},{width:1024,height:768}]) {
@@ -368,6 +414,7 @@ for (const size of [{width:1440,height:960},{width:1280,height:800},{width:1024,
       await page.screenshot({path:`artifacts/workbuddy-demo/evidence/xiaoyi-widget-${size.width}-${language}.png`});
       await page.locator('.ic-agent-color-body .ic-footer-confirm').click();
       await page.locator('.demo-send').click();
+      await returnToResults(page);
       await expect(page.locator('.wb-task-layout')).toBeVisible();
       await expect(page.getByRole('tab')).toHaveCount(3);
       await expect(page.locator('.wb-task-chat .wb-message.assistant')).toContainText(language==='en'?'Xiaoyi Work':'小艺Work');
@@ -379,12 +426,13 @@ for (const size of [{width:1440,height:960},{width:1280,height:800},{width:1024,
       await page.screenshot({path:`artifacts/workbuddy-demo/evidence/xiaoyi-results-${size.width}-${language}.png`});
       await expect(page.locator('.demo-save-state')).not.toContainText(/Saving|正在保存/);
       await page.reload();
+      await returnToResults(page);
       await expect(page.locator('.wb-task-layout')).toBeVisible();
       await expect(page.locator('.wb-sentence-composer')).toHaveAttribute('data-value', '');
       await expect(page.locator('.wb-task-chat .wb-message.user')).toContainText('WorkBuddy archive');
       await expect(page.locator('.demo-request-materials')).toContainText('reference.txt');
       // The fixture artifact's authored green stays green after the interface becomes violet.
-      await expect(page.locator('.web-deck-page').first()).toHaveCSS('--deck-primary','#146C64');
+      await expect(page.locator('.ld-results-preview [data-role=eyebrow]').first()).toHaveCSS('color','rgb(20, 108, 100)');
       expect(external).toEqual([]);
     });
   }
@@ -394,7 +442,7 @@ test('result composer keeps Agent capabilities and microphone reachable in both 
  await page.route('**/api/workbuddy-demo/generate',r=>result(r));
  await page.goto('/');
  await editor(page).fill('介绍今年要发布的产品。');
- await send(page);await expect(page.getByRole('tab')).toHaveCount(3);
+ await send(page);await returnToResults(page);await expect(page.getByRole('tab')).toHaveCount(3);
  await editor(page).fill('介绍今年要发布的产品。');
  for(const lang of ['zh-CN','en']){
   await page.locator('.demo-settings > button').click();await page.locator('.demo-settings select').selectOption(lang);await page.locator('.demo-settings header button').click();
@@ -409,4 +457,151 @@ test('result composer keeps Agent capabilities and microphone reachable in both 
    await page.screenshot({path:`artifacts/workbuddy-demo/evidence/capabilities-results-${size.width}-${lang}.png`});
   }
  }
+});
+
+test("result composer edits the hovered document and image names locally, without generating again", async ({page})=>{
+  let calls=0;
+  await page.route("**/api/workbuddy-demo/generate",async route=>{
+    calls++;
+    await result(route,["document","image"]);
+  });
+  await page.goto("/");
+  const submit=async (text:string)=>{
+    await editor(page).fill(text);
+    await send(page);
+  };
+  await submit("生成一份发布方案和海报");
+  const doc=page.locator(".wb-markdown-direct");
+  await expect(doc.locator("h1")).toBeVisible();
+  await doc.locator("p").last().hover();
+  const name=await doc.locator(".artifact-hover-label").innerText();
+  expect(name).toBe("正文 2");
+  await submit(name+"改成红色、微软雅黑");
+  const body=doc.locator("p").last();
+  await expect(body).toHaveCSS("color","rgb(201, 42, 42)");
+  await expect(body).toHaveCSS("font-family",/Microsoft YaHei/);
+  await submit("第二段正文改为发布会准备");
+  await expect(body).toHaveText("发布会准备");
+  await submit("删除正文 1");
+  await expect(doc.locator("p")).toHaveCount(1);
+  await expect(body).toHaveCSS("color","rgb(201, 42, 42)");
+  const undo = page.getByRole("button",{name:"撤销成果编辑"});
+  await undo.click();
+  await expect(doc.locator("p")).toHaveCount(2);
+  await page.getByRole("tab",{name:"发布海报",exact:true}).click();
+  await submit("图片改为蓝色");
+  const image=page.locator(".demo-generated-image [data-artifact-part=image]");
+  await expect(image).toBeVisible();
+  await expect(page.locator(".demo-generated-image canvas")).toHaveJSProperty("width",1);
+  await submit("删除图片");
+  await expect(image).toHaveCount(0);
+  await undo.click();
+  await expect(image).toBeVisible();
+  const picker=page.waitForEvent("filechooser");
+  await submit("替换图片");
+  await (await picker).setFiles({name:"art.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
+  await expect(page.locator(".demo-generated-image img")).toBeVisible();
+  expect(calls).toBe(1);
+});
+
+test("document pointer, dictation and typed labels share block IDs through deletion, undo and reload", async ({page})=>{
+  let calls = 0;
+  await page.route("**/api/workbuddy-demo/generate", async route => {
+    calls++;
+    await result(route,["document"]);
+  });
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.SpeechRecognition = class {
+      onstart = () => {};
+      onend = () => {};
+      start(){ w.engine = this; this.onstart(); }
+      stop(){ this.onend(); }
+      abort(){}
+    };
+  });
+  await page.goto("/");
+  const submit = async (text:string) => { await editor(page).fill(text); await send(page); };
+  await submit("写一份发布方案");
+  const doc = page.locator(".wb-markdown-direct");
+  const first = doc.locator("p").first(), last = doc.locator("p").last();
+  await last.hover();
+  const badge = doc.locator(".artifact-hover-label");
+  await expect(badge).toHaveText("正文 2");
+  const id = await last.getAttribute("data-target");
+  expect(id).toBeTruthy();
+  await submit(await badge.innerText());
+  await expect(last).toHaveAttribute("data-located","true");
+  const start = async () => page.getByRole("button",{name:"开始语音输入",exact:true}).click();
+  const speak = async (text:string) => {
+    await page.evaluate(t=>(window as any).engine.onresult({results:[{0:{transcript:t},isFinal:true}]}),text);
+    await page.getByRole("button",{name:"停止语音输入",exact:true}).click();
+    await send(page);
+  };
+  await start();
+  await first.hover();
+  await page.evaluate(()=>(window as any).engine.onspeechstart());
+  await last.hover();
+  await speak("把这个改成开场文字");
+  await expect(first).toHaveText("开场文字");
+  await start();
+  await first.hover();
+  await speak("第二段正文改成蓝色");
+  await expect(last).toHaveCSS("color","rgb(40, 120, 212)");
+  await submit("删除正文 1");
+  await expect(doc.locator("p")).toHaveCount(1);
+  await last.hover();
+  await expect(badge).toHaveText("正文");
+  await expect(last).toHaveAttribute("data-target",id!);
+  await page.getByRole("button",{name:"撤销成果编辑"}).click();
+  await expect(doc.locator("p")).toHaveCount(2);
+  await page.reload();
+  await expect(last).toHaveAttribute("data-target",id!);
+  await expect(last).toHaveAttribute("data-artifact-label","正文 2");
+  await expect(last).toHaveCSS("color","rgb(40, 120, 212)");
+  expect(calls).toBe(1);
+});
+
+test("a pending document command stays with its original block after a source reorder", async ({page})=>{
+  await page.route("**/api/workbuddy-demo/generate", route=>result(route,["document"]));
+  await page.goto("/");
+  await editor(page).fill("写一份发布方案");
+  await send(page);
+  const doc = page.locator(".wb-markdown-direct");
+  const second = doc.locator("p").last();
+  await expect(second).toHaveAttribute("data-artifact-label","正文 2");
+  const id = await second.getAttribute("data-target");
+  await editor(page).fill("正文 2 改成蓝色");
+  await page.getByRole("button",{name:"编辑 Markdown"}).click();
+  await page.getByRole("textbox",{name:"Markdown 源文档"}).fill("# 发布方案\n\n准备发布材料。\n\n## 下一步\n\n这是虚构产品的方案。");
+  await page.getByRole("button",{name:"返回文档"}).click();
+  const original = doc.locator("p").first();
+  await expect(original).toHaveAttribute("data-target",id!);
+  await send(page);
+  await expect(original).toHaveCSS("color","rgb(40, 120, 212)");
+  await expect(second).not.toHaveCSS("color","rgb(40, 120, 212)");
+});
+
+test("GPT document rewrite uses the existing object ID and undo without a second generation",async({page})=>{
+  let generations=0;
+  await page.route("**/api/workbuddy-demo/generate",route=>{generations++;return result(route,["document"])});
+  await page.route("**/api/workbuddy-demo/interpret",async route=>{
+    const request=route.request().postDataJSON();
+    expect(request.artifact).toBe("document");
+    const target=request.targets.findIndex((t:any)=>t.label==="正文 2");
+    await route.fulfill({json:{route:"edit",actions:[{target,kind:"text",value:"备齐材料"}]}});
+  });
+  await page.goto("/");
+  await editor(page).fill("生成一份发布方案");
+  await send(page);
+  const last=page.locator(".wb-markdown-direct p").last();
+  await expect(last).toHaveText("准备发布材料。");
+  const id=await last.getAttribute("data-target");
+  await editor(page).fill("请把最后一段压缩到四个字以内");
+  await send(page);
+  await expect(last).toHaveText("备齐材料");
+  await expect(last).toHaveAttribute("data-target",id!);
+  await page.getByRole("button",{name:"撤销成果编辑"}).click();
+  await expect(last).toHaveText("准备发布材料。");
+  expect(generations).toBe(1);
 });

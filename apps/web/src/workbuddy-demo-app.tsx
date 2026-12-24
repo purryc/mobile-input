@@ -1,11 +1,11 @@
-import { useState } from "react";
+import {useEffect, useState} from "react";
+import {PresentationEditor} from './presentation/PresentationEditor';
 import { X } from "lucide-react";
 import {
   WidgetProvider,
   CameraCapture,
 } from "@mobile-input/controls";
 import {
-  newDemoState,
   editDemoText as parseDemoText,
 } from "../../../packages/core/workbuddy-demo-state";
 import { uiText, setUILanguage } from "./i18n";
@@ -30,13 +30,13 @@ const editDemoText = (
 export function WorkbuddyDemoApp() {
   const model = useWorkbuddyDemoController();
   const [promptStyle, setPromptStyle] = useState(readPromptStyle);
+  const [view, setView] = useState<{latest:string; request?:string; file?:string}>();
   const {
     language,
     settingsOpen,
     setSettingsOpen,
     showDebugControls,
     toggleDebugControls,
-    jobs,
     state,
     latest,
     collapsed,
@@ -59,6 +59,8 @@ export function WorkbuddyDemoApp() {
     setPreview,
     clearOpen,
     setClearOpen,
+    clearing,
+    clearDemoData,
     busy,
     picker,
     speech,
@@ -75,6 +77,7 @@ export function WorkbuddyDemoApp() {
     commit,
     update,
   } = model;
+  useEffect(()=>setView(undefined), [draft?.id, draft?.requests[0]?.id]);
   if (!draft || !state)
     return (
       <div className="demo-loading">
@@ -89,12 +92,35 @@ export function WorkbuddyDemoApp() {
   const composer = <WorkbuddyDemoComposer model={{ ...model, draft, state }} />;
   const latestRequest = draft.requests[0];
 
+  const active = view && view.latest === latestRequest?.id ? view : undefined;
+  const owner = active ? draft.requests.find(r=>r.id===active.request) : latestRequest;
+  const artifact = owner?.artifacts?.find(a=>active ? a.id===active.file :
+    (a.liveDeck && (a.liveDeck.source !== "generated" || owner.status==="complete")));
+  const liveDeck = artifact?.liveDeck;
+  const settings = (
+    <XiaoyiSettings
+      homeStyle={latestRequest ? undefined : promptStyle}
+      onStyle={setPromptStyle}
+      settingsOpen={settingsOpen}
+      setSettingsOpen={setSettingsOpen}
+      language={language}
+      onLanguage={(value) => {
+        speech.current?.cancel();
+        speechBinding.current = null;
+        setUILanguage(value === "en" ? "en" : "zh-CN");
+      }}
+      showDebugControls={showDebugControls}
+      toggleDebugControls={toggleDebugControls}
+    />
+  );
+
   return (
     <WidgetProvider language={language} translate={uiText} assetBase="./input-controls">
       <XiaoyiWorkShell
         collapsed={collapsed}
         sidebar={
           <XiaoyiSidebar
+            settings={liveDeck ? settings : null}
             state={state}
             draft={draft}
             collapsed={collapsed}
@@ -116,22 +142,7 @@ export function WorkbuddyDemoApp() {
             }}
           />
         }
-        settings={
-          <XiaoyiSettings
-            homeStyle={latestRequest ? undefined : promptStyle}
-            onStyle={setPromptStyle}
-            settingsOpen={settingsOpen}
-            setSettingsOpen={setSettingsOpen}
-            language={language}
-            onLanguage={(value) => {
-              speech.current?.cancel();
-              speechBinding.current = null;
-              setUILanguage(value === "en" ? "en" : "zh-CN");
-            }}
-            showDebugControls={showDebugControls}
-            toggleDebugControls={toggleDebugControls}
-          />
-        }
+        settings={liveDeck ? null : settings}
         overlays={
           <>
             <input
@@ -218,24 +229,15 @@ export function WorkbuddyDemoApp() {
               >
                 <section className="demo-confirm">
                   <h2>{uiText("清理这份演示？")}</h2>
-                  <p>{uiText("将删除本页的草稿、材料和发送记录。")}</p>
+                  <p>{uiText("将删除当前列表中的个人任务、材料和编辑记录，并重置所有示例。已隐藏的海报会保留。")}</p>
                   <div>
-                    <button autoFocus onClick={() => setClearOpen(false)}>
+                    <button autoFocus disabled={clearing} onClick={() => setClearOpen(false)}>
                       {uiText("保留")}
                     </button>
                     <button
                       className="demo-primary"
-                      onClick={() => {
-                        for (const controller of jobs.current.values())
-                          controller.abort();
-                        jobs.current.clear();
-                        commit(newDemoState());
-                        setPanel(null);
-                        setPreview(null);
-                        setCamera(null);
-                        setClearOpen(false);
-                        setAddMenu(false);
-                      }}
+                      disabled={clearing}
+                      onClick={() => void clearDemoData()}
                     >
                       {uiText("清理演示数据")}
                     </button>
@@ -246,11 +248,19 @@ export function WorkbuddyDemoApp() {
           </>
         }
       >
-        {latestRequest ? (
+        {liveDeck && artifact ? (
+          <PresentationEditor key={artifact.id} deck={liveDeck} name={artifact.title}
+            onResults={!draft.sample && liveDeck.source==="generated" ? ()=>setView({latest:latestRequest.id}) : undefined}
+            change={modify=>update(draft.id,d=>({...d,requests:d.requests.map(r=>r.id===owner?.id?{
+              ...r,artifacts:r.artifacts?.map(a=>a.id===artifact.id&&a.liveDeck?{...a,liveDeck:modify(a.liveDeck)}:a)
+            }:r)}))}/>
+        ) : latestRequest ? (
           <DemoTaskView
+            commandRef={model.artifactCommand}
             key={draft.id}
             draft={draft}
             composer={composer}
+            onOpenLive={(request,file)=>setView({latest:latestRequest.id,request,file})}
             onStop={(id) => stopGeneration(draft.id, id)}
             onRetry={(request) => retryGeneration(draft.id, request)}
             onArtifact={(request, artifact) =>
@@ -271,6 +281,7 @@ export function WorkbuddyDemoApp() {
           />
         ) : (
           <XiaoyiHome
+            sample={draft.sample}
             promptStyle={promptStyle}
             key={draft.id}
             readyToFill={model.phase === "idle" && Boolean(draft.controls?.length || draft.parameters.length)}

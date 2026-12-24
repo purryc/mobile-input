@@ -1,16 +1,22 @@
 import {webSearchDev} from "./packages/input-controls/scripts/web-search-dev";
 import { workbuddyDemoMiddleware } from "./scripts/workbuddy-demo-service";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { cp, mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 const require = createRequire(import.meta.url);
 const controlsAssets = resolve(dirname(require.resolve("@mobile-input/controls")), "../public");
 const output = resolve("artifacts/workbuddy-demo/dist");
+// Read server configuration only. No VITE_ variable contains a credential.
+const serverKeys = ["OPENAI_API_KEY", "WORKBUDDY_OPENAI_KEY_SHA256", "WORKBUDDY_OPENAI_KEY_FILE"];
+const local = loadEnv("development", process.cwd(), serverKeys);
+for (const k of serverKeys)
+  if (local[k] !== undefined) process.env[k] ??= local[k];
 let building = false;
 export default defineConfig({
   root: "apps/web",
   resolve: {dedupe: ["react", "react-dom", "lucide-react"]},
+  define: { __WORKBUDDY_OFFLINE__: JSON.stringify(process.env.WORKBUDDY_OFFLINE === "1") },
   base: "./",
   server: { host: "127.0.0.1", port: 5198, strictPort: true },
   preview: { host: "127.0.0.1", port: 5198, strictPort: true },

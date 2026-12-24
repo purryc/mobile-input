@@ -50,7 +50,7 @@ button:disabled {
 .demo-app .wb-history-item > button:first-child {
   flex: 1;
   opacity: 1;
-  padding: 5px 7px;
+  padding: 5px 8px;
 }
 .demo-app .wb-history-item > small {
   font-size: 10px;
@@ -494,7 +494,7 @@ button:disabled {
 .demo-app .xiaoyi-brand img { width: 27px; height: 27px; object-fit: contain; filter: drop-shadow(0 2px 6px rgb(98 102 223 / 18%)); }
 .demo-app .xiaoyi-brand b { font-size: 17px; letter-spacing: -.5px; color: #182033; }
 .demo-app .wb-brand-row > button { width: 26px; min-height: 30px; border-radius: 8px; transition: background 0.16s ease; }
-.demo-app .wb-sidebar nav > button { border-radius: 12px; min-height: 42px; padding: 10px 12px; transition: all 0.18s ease; }
+.demo-app .wb-sidebar nav > button { border-radius: 12px; min-height: 42px; padding: 10px 8px; transition: all 0.18s ease; }
 .demo-app .wb-sidebar nav > button.active {
   background: linear-gradient(135deg, rgb(255 255 255 / 86%), rgb(238 239 252 / 78%));
   color: #1f2438;
@@ -758,4 +758,32 @@ button:disabled {
     .ic-chip-object-count { color: inherit; font-weight: inherit; }
   }
   .ic-demo-chip-remove { display: none; }
+}
+
+.demo-app .wb-samples {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 18px;
+}
+.demo-app .wb-samples .wb-history-item > button:first-child {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  text-align: left;
+  line-height: 1.4;
+}
+.demo-app .wb-samples .wb-history-item > button span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.demo-app .wb-samples .wb-history-item:not(.active):hover {
+  background: rgba(54, 58, 83, 0.05);
+}
+
+/* A prefilled example needs room for panels without scrolling through the mascot. */
+.demo-app .wb-home[data-sample] {
+  padding-top: clamp(30px, 50dvh - 340px, 22dvh);
+}
+.demo-app .wb-home[data-sample] .xiaoyi-mascot {
+  display: none;
 }

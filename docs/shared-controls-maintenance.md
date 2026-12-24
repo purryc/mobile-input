@@ -8,7 +8,7 @@
 flowchart TB
   Controls["packages/input-controls<br/>13 个 React 控件、chip、桌面样式与素材"]
   Controls --> Catalog["Component List · 交互预览<br/>packages/input-controls/example"]
-  Controls --> Package["固定版本 npm 包<br/>vendor/input-controls · 1.8.3"]
+  Controls --> Package["固定版本 npm 包<br/>vendor/input-controls · 1.9.0-preview.3"]
   Controls --> DS["设计系统网站<br/>apps/design-system"]
   UI["packages/ui<br/>通用展示组件"] --> DS
   subgraph Web["小艺 Work Web"]
@@ -47,7 +47,7 @@ flowchart TB
 3. 小艺要跟进时，单独开应用升级提交，在根目录运行 `npm install --save-exact ./vendor/input-controls/mobile-input-controls-X.Y.Z.tgz`。随提交保存压缩包、`package.json` 和 `package-lock.json`，通过根目录 `npm run check`、`npm test`、`npm run test:workbuddy-demo:service`、`npm run test:workbuddy-demo`、`npm run build:workbuddy-demo`。再按产品自己的流程发布。回退这个升级提交即可恢复原依赖及校验值。
 4. 产品自己的改动直接进对应产品，例如“简短的演讲报告”何时出现 10 分钟推荐属于小艺的规则。Mobile Input 本轮继续使用现有控件和协议；将来接入时也单独锁版本。
 
-小艺 Work 当前锁定 **1.8.3**，从安装包加载代码和桌面样式。仓库内的控件库源码独立更新。
+小艺锁定本地 **1.9.0-preview.3**。首页保留原有输入控件，PPT 画布另接入 7 个参数控件。Component List 和小艺使用同一份扫描控件。拍摄后在取景框内预览、裁剪或重新拍摄，确认后才加入当前草稿的附件。本地控件库和产品分别锁定版本。应用从安装包加载代码和桌面样式。
 
 首页设置可切换原版 Chip、蓝色文字、加粗文字和黑色下划线。语音转写先显示原话，内容稳定 1 秒后再显示可操作的参数。Agent 能力推荐始终使用 Chip。
 

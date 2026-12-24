@@ -7,10 +7,13 @@ export interface RecognitionEvent {
   results: ArrayLike<RecognitionResult>;
 }
 export interface RecognitionEngine {
+  readonly stopTimeoutMs?: number;
   lang: string;
   continuous: boolean;
   interimResults: boolean;
   onstart: (() => void) | null;
+  onspeechstart?: (() => void) | null;
+  onspeechend?: (() => void) | null;
   onresult: ((event: RecognitionEvent) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
@@ -21,6 +24,9 @@ export interface RecognitionEngine {
 export type SpeechPhase = "idle" | "starting" | "listening" | "stopping";
 export interface SpeechSink {
   text: (text: string) => void;
+  speechStart?: () => void;
+  speechEnd?: () => void;
+  finalized?: (text: string) => void;
   phase: (phase: SpeechPhase) => void;
   error: (message: string) => void;
 }
@@ -30,6 +36,7 @@ const errors: Record<string, string> = {
   "service-not-allowed":
     "浏览器语音服务不可用，请使用 Chrome 重试，也可以直接键入。",
   "audio-capture": "无法使用麦克风，请检查设备连接和系统权限后重试。",
+  "live-session": "GPT Live 无法启动，请检查服务端配置或稍后重试，也可以直接键入。",
   network: "语音连接中断，文字已保留；请检查网络后重试，也可以直接键入。",
   "language-not-supported":
     "当前语音服务不支持所选语言，请检查 Chrome 语音设置。",
@@ -49,6 +56,7 @@ export class BrowserDictation {
   constructor(
     private factory: () => RecognitionEngine,
     private sink: SpeechSink,
+    private options: { keepListeningOnSilence?: boolean } = {},
   ) {}
   private language = "zh-CN";
   start(language = "zh-CN") {
@@ -83,6 +91,13 @@ export class BrowserDictation {
     engine.onstart = () => {
       if (valid()) this.sink.phase(this.wanted ? "listening" : "stopping");
     };
+    if (this.sink.speechStart) engine.onspeechstart = () => {
+      if (valid() && this.wanted) this.sink.speechStart?.();
+    };
+    if (this.sink.speechEnd) engine.onspeechend = () => {
+      if (valid() && this.wanted) this.sink.speechEnd?.();
+    };
+    let delivered = 0;
     engine.onresult = (event) => {
       if (!valid()) return;
       // Results are cumulative within one engine run; interim entries can shrink or change.
@@ -92,6 +107,10 @@ export class BrowserDictation {
       ).join(this.language.startsWith("en") ? " " : "");
       if (this.segment.trim()) this.heard = true;
       this.sink.text(this.prefix + this.segment);
+      while (delivered < event.results.length && event.results[delivered].isFinal) {
+        const result = event.results[delivered++];
+        if (result[0]?.transcript) this.sink.finalized?.(result[0].transcript);
+      }
     };
     engine.onerror = (event) => {
       if (!valid()) return;
@@ -114,7 +133,7 @@ export class BrowserDictation {
         return;
       }
       this.emptyEnds = this.segment.trim() ? 0 : this.emptyEnds + 1;
-      if (this.emptyEnds >= 3) {
+      if (this.emptyEnds >= 3 && !this.options.keepListeningOnSilence) {
         this.fail("未收到语音，请检查麦克风后重试，也可以直接键入。");
         return;
       }
@@ -142,7 +161,7 @@ export class BrowserDictation {
       this.done = resolve;
     });
     this.stopping = promise;
-    this.stopTimer = setTimeout(() => this.finish(true), 1800);
+    this.stopTimer = setTimeout(() => this.finish(true), this.engine.stopTimeoutMs ?? 1800);
     try {
       this.engine.stop();
     } catch {
@@ -163,6 +182,8 @@ export class BrowserDictation {
     this.engine = null;
     if (engine) {
       engine.onstart = null;
+      engine.onspeechstart = null;
+      engine.onspeechend = null;
       engine.onresult = null;
       engine.onerror = null;
       engine.onend = null;
@@ -193,6 +214,8 @@ export class BrowserDictation {
     this.engine = null;
     if (engine) {
       engine.onstart = null;
+      engine.onspeechstart = null;
+      engine.onspeechend = null;
       engine.onresult = null;
       engine.onerror = null;
       engine.onend = null;

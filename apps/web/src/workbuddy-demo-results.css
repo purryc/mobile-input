@@ -129,7 +129,7 @@
   align-items: center;
   justify-content: center;
 }
-.demo-generated-image img {
+.demo-generated-image :is(img,canvas) {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;

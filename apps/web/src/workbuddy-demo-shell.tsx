@@ -2,21 +2,29 @@ import {
   Settings,
   PanelLeft,
   Search,
-  CirclePlus,
   Bell,
   Trash2,
   X,
   FileText,
   LayoutTemplate,
-  ImagePlus,
+  PanelsTopLeft,
 } from "lucide-react";
+import { orderingSampleTitle, presentationPrompt } from "./workbuddy-demo-samples";
 import { uiText } from "./i18n";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import type {
-  DemoState,
-  DemoDraft,
+import {
+  isPersonalTask,
+  type DemoState,
+  type DemoDraft,
 } from "../../../packages/core/workbuddy-demo-state";
+const sampleItems = [
+  { key: "prompt", label: "新任务 · Prompt 转 Chip" },
+  { key: "slides", label: "编辑产品演示 PPT" },
+  { key: "haidilao", label: orderingSampleTitle },
+] as const;
+
 interface SidebarProps {
+  settings?: ReactNode;
   state: DemoState;
   draft: DemoDraft;
   collapsed: boolean;
@@ -35,6 +43,7 @@ interface SidebarProps {
   onClear: () => void;
 }
 export function XiaoyiSidebar({
+  settings,
   state,
   draft,
   collapsed,
@@ -52,6 +61,15 @@ export function XiaoyiSidebar({
   report,
   onClear,
 }: SidebarProps) {
+  const disabled = busy && panel?.kind !== "scanner" && panel?.kind !== "capture";
+  const query = search.trim().toLowerCase();
+  const matches = (d: DemoDraft, label = "") =>
+    !query || [label, d.title, d.text, d.requests[0]?.text].some(text => text?.toLowerCase().includes(query));
+  const tasks = state.drafts.filter(isPersonalTask);
+  const samples = sampleItems.flatMap(({key, label}) => {
+    const item = state.drafts.find(d => d.sample === key);
+    return item && matches(item, uiText(label)) ? [{item, label}] : [];
+  });
   return (
     <aside className="wb-sidebar">
       <div className="wb-brand-row">
@@ -77,11 +95,8 @@ export function XiaoyiSidebar({
           className="active"
           aria-label={uiText("新建演示")}
           onClick={createDraft}
-          disabled={
-            busy && panel?.kind !== "scanner" && panel?.kind !== "capture"
-          }
+          disabled={disabled}
         >
-          <CirclePlus size={17} />
           {uiText("新建任务")}
         </button>
       </nav>
@@ -95,17 +110,30 @@ export function XiaoyiSidebar({
             onChange={(event) => setSearch(event.target.value)}
           />
         )}
+        {samples.length > 0 && (
+          <>
+            <small>{uiText("示例任务")}</small>
+            <div className="wb-samples" role="navigation" aria-label={uiText("示例任务")}>
+              {samples.map(({item, label}) => (
+                <div key={item.id} className={"wb-history-item" + (item.id === draft.id ? " active" : "")}>
+                  <button
+                    aria-current={item.id === draft.id ? "page" : undefined}
+                    disabled={disabled}
+                    onClick={() => switchDraft(item.id)}
+                  >
+                    <span>{uiText(label)}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
         <small>
           {uiText("任务 (")}
-          {state.drafts.length})
+          {tasks.length})
         </small>
         <div role="navigation" aria-label={uiText("演示草稿")}>
-          {state.drafts
-            .filter(
-              (d) =>
-                !search ||
-                (d.text.trim() || d.requests[0]?.text || "").includes(search),
-            )
+          {tasks.filter(d => matches(d))
             .map((d) => (
               <div
                 className={
@@ -116,14 +144,10 @@ export function XiaoyiSidebar({
                 <button
                   aria-current={d.id === draft.id ? "page" : undefined}
                   onClick={() => switchDraft(d.id)}
-                  disabled={
-                    busy &&
-                    panel?.kind !== "scanner" &&
-                    panel?.kind !== "capture"
-                  }
+                  disabled={disabled}
                 >
                   <span>
-                    {(d.text.trim() || d.requests[0]?.text?.trim() || "").slice(
+                    {d.title || (d.text.trim() || d.requests[0]?.text?.trim() || d.materials[0]?.name || d.pendingPhotos[0]?.name || d.captures?.[0]?.name || "").slice(
                       0,
                       24,
                     ) || uiText("新建任务")}
@@ -145,6 +169,7 @@ export function XiaoyiSidebar({
         </div>
       </div>
       <footer>
+        {settings}
         <span className="wb-account">
           <img src="./assets/xiaoyi-work/logo.png" alt="" />
           {uiText("小艺Work")}
@@ -301,11 +326,13 @@ export function XiaoyiSettings({
   );
 }
 export function XiaoyiHome({
+  sample,
   promptStyle,
   readyToFill,
   composer,
   onPrompt,
 }: {
+  sample?: DemoDraft["sample"];
   promptStyle: PromptStyle;
   readyToFill: boolean;
   composer: ReactNode;
@@ -315,7 +342,7 @@ export function XiaoyiHome({
   const framed = useRef(false);
   useLayoutEffect(() => {
     const view = home.current;
-    if (!readyToFill || !view || framed.current) return;
+    if (sample || !readyToFill || !view || framed.current) return;
     const composer = view.querySelector(".demo-composer");
     if (!composer) return;
     // Frame the chip rows once, including room for their panels.
@@ -334,9 +361,9 @@ export function XiaoyiHome({
     const margin = Math.max(16, (view.clientHeight - height) / 2);
     view.scrollTop += start - view.getBoundingClientRect().top - margin;
     framed.current = true;
-  }, [readyToFill]);
+  }, [readyToFill, sample]);
   return (
-    <div ref={home} className="wb-home" data-prompt-style={promptStyle}>
+    <div ref={home} className="wb-home" data-sample={sample} data-prompt-style={promptStyle}>
       <div className="xiaoyi-mascot" role="img" aria-label={uiText("小艺形象")}>
         <img src="./assets/xiaoyi-work/client-poster.webp" alt="" />
       </div>
@@ -347,11 +374,10 @@ export function XiaoyiHome({
             { label: "文档生成", prompt: "帮我生成一份文档", Icon: FileText },
             {
               label: "演示文稿",
-              prompt:
-                "我想做一个简短的演示文稿，介绍今年的要发布的产品。背景用灰色，字体用黑色，主题色用红色。我有一些本地文档作为大纲参考，还有老板的写的一些重点我扫描给你，另外要添加一些产品照片。布局我画一下，左边是今年产品总览，右边是分产品的介绍。然后整体视觉风格参考我这个截屏的。",
+              prompt: presentationPrompt,
               Icon: LayoutTemplate,
             },
-            { label: "图片生成", prompt: "帮我生成一张图片", Icon: ImagePlus },
+            { label: "Web / 小程序", prompt: "帮我设计一个交互原型，", Icon: PanelsTopLeft },
           ].map(({ label, prompt, Icon }) => (
             <button key={label} onClick={() => onPrompt(prompt)}>
               <Icon size={16} />

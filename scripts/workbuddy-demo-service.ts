@@ -1,10 +1,16 @@
+import { startLiveSession, liveModel } from "./workbuddy-live-session.js";
+import { gptModel, gptText, openAIKey, decisionModel, gptImage, imageModel } from "./workbuddy-openai.js";
+import { interpret } from "./workbuddy-semantic.js";
+import {scanFlow} from "./slide-flow.js";
+import {layoutSlide} from './slide-layout.js';
+import {composePoster} from "./poster-composition.js";
+import {posterSubjects} from "./poster-subject-service.js";
 import { polishDemo, validateDemoPolish, type DemoPolishInput } from "../packages/core/workbuddy-demo-polish.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile, unlink } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   generateDemo,
   validateDemoGeneration,
@@ -12,94 +18,14 @@ import {
   type DemoGenerationInput,
 } from "../packages/core/workbuddy-demo-generation.js";
 
-const keyFile =
-  process.env.WORKBUDDY_DEMO_KEY_FILE ||
-  resolve(
-    fileURLToPath(new URL("..", import.meta.url)),
-    "artifacts/workbuddy-demo/google-api-key",
-  );
-const textModel = process.env.INPUT_AGENT_DECK_MODEL || "gemini-3.8-flash";
-const imageModel =
-  process.env.WORKBUDDY_DEMO_IMAGE_MODEL || "gemini-3.1-flash-image";
-async function credential() {
-  return process.env.GOOGLE_API_KEY || (await readFile(keyFile, "utf8")).trim();
+import {captionsFromFile} from './poster-file-source.js';
+
+const workModels: DemoModels = {text:gptText,imageName:imageModel,image:gptImage};
+async function prose(prompt:string, signal:AbortSignal) {
+  const result = await gptText([{text:prompt}],{type:"OBJECT",properties:{text:{type:"STRING"}}},signal);
+  if (typeof result?.text !== "string") throw Error("GPT 未返回文字，请重试");
+  return result.text;
 }
-async function google(
-  parts: unknown[],
-  config: object,
-  model: string,
-  signal: AbortSignal,
-) {
-  let key: string;
-  try {
-    key = await credential();
-  } catch {
-    throw Error("尚未配置生成服务，请设置 GOOGLE_API_KEY 后重新启动演示");
-  }
-  if (!key) throw Error("生成服务密钥为空，请配置后重试");
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts }],
-        generationConfig: config,
-      }),
-      signal,
-    },
-  );
-  if (!response.ok)
-    throw Error(
-      `生成服务请求失败（${response.status}），请检查模型权限、配额或稍后重试`,
-    );
-  const data: any = await response.json();
-  const candidate = data.candidates?.[0];
-  if (candidate?.finishReason !== "STOP")
-    throw Error("生成未完整结束，请调整请求或减少材料后重试");
-  return candidate.content?.parts?.filter((p: any) => !p.thought) || [];
-}
-const models: DemoModels = {
-  text: Object.assign(
-    async (parts: unknown[], schema: unknown, signal: AbortSignal) => {
-      const result = await google(
-        parts,
-        {
-          responseMimeType: "application/json",
-          responseSchema: schema,
-          maxOutputTokens: 16384,
-        },
-        textModel,
-        signal,
-      );
-      try {
-        return JSON.parse(
-          result
-            .filter((p: any) => p.text)
-            .map((p: any) => p.text)
-            .join(""),
-        );
-      } catch {
-        throw Error("模型返回的内容不完整，请重试");
-      }
-    },
-    { model: textModel },
-  ),
-  imageName: imageModel,
-  image: async (parts, signal) => {
-    const result = await google(
-      parts,
-      { responseModalities: ["TEXT", "IMAGE"] },
-      imageModel,
-      signal,
-    );
-    const image = result.find((p: any) =>
-      p.inlineData?.mimeType?.startsWith("image/"),
-    )?.inlineData;
-    if (!image) throw Error("模型未生成图片，请调整描述后重试");
-    return { mime: image.mimeType, data: image.data };
-  },
-};
 const requests = new Set<string>();
 let active = 0;
 let activeCaptureChild: ReturnType<typeof execFile> | null = null;
@@ -304,12 +230,23 @@ export function workbuddyDemoMiddleware(
       throw Error("只允许当前演示页面同源访问");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
+    if (req.method === "POST" && path === "/api/workbuddy-demo/slide-flow") {
+      if (active >= 2) throw Error("请稍后再试");
+      active++;
+      try { await scanFlow(req,res); } finally { active--; }
+      return;
+    }
+    if (!hosted && req.method === "POST" && path === "/api/workbuddy-demo/poster-subjects") {
+      return posterSubjects(req, res);
+    }
     if (req.method === "GET" && path === "/api/workbuddy-demo/status") {
       res.setHeader("Content-Type", "application/json");
       res.end(
         JSON.stringify({
-          configured: await credential().then(Boolean, () => false),
-          textModel,
+          configured: !!await openAIKey(),
+          textModel: gptModel(),
+          decisionModel: decisionModel(),
+          liveModel,
           imageModel,
         }),
       );
@@ -423,7 +360,18 @@ export function workbuddyDemoMiddleware(
       }
       return;
     }
-    if (req.method !== "POST" || !["/api/workbuddy-demo/generate", "/api/workbuddy-demo/polish"].includes(path)) {
+    const generationPaths = [
+      "/api/workbuddy-demo/generate",
+      "/api/workbuddy-demo/interpret",
+      "/api/workbuddy-demo/live-session",
+      "/api/workbuddy-demo/polish",
+      "/api/workbuddy-demo/poster-background",
+      "/api/workbuddy-demo/poster-question",
+      "/api/workbuddy-demo/poster-selling-points",
+      "/api/workbuddy-demo/poster-compose",
+      "/api/workbuddy-demo/slide-layout",
+    ];
+    if (req.method !== "POST" || !generationPaths.includes(path)) {
       res.statusCode = 404;
       res.end();
       return;
@@ -431,7 +379,11 @@ export function workbuddyDemoMiddleware(
     if (active >= 2) throw Error("已有两个任务正在生成，请稍后重试");
     // Vercel may supply an already parsed body; local Vite supplies the raw stream.
     const polishing = path.endsWith("/polish");
-    const limit = polishing ? 100000 : hosted ? 4300000 : 35 * 1024 * 1024;
+    const background = path.endsWith("/poster-background");
+    const question = path.endsWith("/poster-question");
+    const semantics = path.endsWith("/interpret");
+    const liveSession = path.endsWith("/live-session");
+    const limit = liveSession ? 70000 : semantics ? 360000 : polishing || background || question ? 100000 : hosted ? 4300000 : 35 * 1024 * 1024;
     const parsedBody = (req as IncomingMessage & { body?: unknown }).body;
     const chunks: Buffer[] = [];
     let size = 0;
@@ -452,6 +404,10 @@ export function workbuddyDemoMiddleware(
           throw Error("材料过大，请减少后重试");
         chunks.push(chunk);
       }
+    if (size > limit && liveSession) throw Error("语音连接请求过大");
+    if (size > limit && semantics) throw Error("编辑范围过大");
+    if (size > limit && question) throw Error("提问内容过长，请缩短后重试");
+    if (size > limit && background) throw Error("背景描述过长，请缩短后重试");
     if (size > limit && polishing) throw Error("润色请求过大，请选择较短文字");
     if (hosted && size > 4300000)
       throw Error("线上版材料总量请控制在 3 MB 内；较大材料请使用本机版");
@@ -460,6 +416,118 @@ export function workbuddyDemoMiddleware(
       body = JSON.parse(Buffer.concat(chunks).toString());
     } catch {
       throw Error("请求格式无效");
+    }
+    if (semantics || liveSession) {
+      active++;
+      const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),semantics ? 90000 : 20000);
+      res.on("close",()=>controller.abort());
+      try {
+        const plan = liveSession ? await startLiveSession(body,controller.signal) : await interpret(body,controller.signal);
+        res.setHeader("Content-Type","application/json");
+        res.end(JSON.stringify(plan));
+      } catch (error) {
+        if (!semantics || !controller.signal.aborted) throw error;
+        if (!res.destroyed) {
+          res.statusCode = 504;
+          res.setHeader("Content-Type","application/json");
+          res.end(JSON.stringify({error:"GPT 响应超时，原文已保留"}));
+        }
+      } finally { clearTimeout(timer); active--; }
+      return;
+    }
+    if(path.endsWith("/slide-layout")) {
+      if(size>350000)throw Error("草图过大，请精简后重试");
+      active++;
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
+      res.on("close",()=>controller.abort());
+      try {const result=await layoutSlide(body,workModels,controller.signal);res.setHeader("Content-Type","application/json");res.end(JSON.stringify(result));}
+      finally {clearTimeout(timer);active--;}
+      return;
+    }
+    if(path.endsWith("/poster-selling-points")){
+      if(size > 12 * 1024 * 1024) throw Error("卖点文件过大，请精简后重试。");
+      active++;
+      const controller = new AbortController(), timer=setTimeout(()=>controller.abort(),90000);
+      res.on("close",()=>controller.abort());
+      try {
+        const result=await captionsFromFile(body,workModels,controller.signal);
+        res.setHeader("Content-Type","application/json");res.end(JSON.stringify(result));
+      } finally {clearTimeout(timer);active--;}
+      return;
+    }
+    if(path.endsWith("/poster-compose")){
+      if(size>4300000)throw Error("海报参考图过大。");
+      if(active>=2)throw Error("已有两个任务正在生成，请稍后重试");
+      active++;
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),145000);
+      res.on("close",()=>controller.abort());
+      try{
+        const result=await composePoster(body,workModels,controller.signal);
+        res.setHeader("Content-Type","application/json");
+        res.end(JSON.stringify(result));
+      }finally{clearTimeout(timer);active--;}
+      return;
+    }
+    if (question) {
+      const input = body as unknown as { question?: string; objects?: string; history?: string };
+      if (!input || typeof input.question !== "string" || !input.question.trim() || input.question.length > 4000 ||
+          typeof input.objects !== "string" || input.objects.length > 8000 ||
+          typeof input.history !== "string" || input.history.length > 8000) {
+        throw Error("提问或海报上下文无效");
+      }
+      if (active >= 2) throw Error("已有两个任务正在生成，请稍后重试");
+      active++;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 90000);
+      res.on("close", () => controller.abort());
+      try {
+        const prompt = [
+          "你是小艺 Work 的桌面海报编辑助手。只回答问题，使用用户的语言和简洁纯文本。",
+          "依据提供的海报对象摘要给出具体建议。你只能阅读文字摘要，无法更改海报或检查像素，不声称已编辑。",
+          JSON.stringify({海报: input.objects, 最近对话: input.history, 当前问题: input.question}),
+        ].join("\n");
+        const answer = (await prose(prompt,controller.signal)).trim();
+        if (!answer) throw Error("没有收到回答，请重试");
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ answer }));
+      } finally {
+        clearTimeout(timer);
+        active--;
+      }
+      return;
+    }
+    if (background) {
+      const { color, prompt } = body as unknown as { color: string; prompt: string };
+      if (
+        typeof color !== "string" || !/^#[A-Fa-f0-9]{6}$/.test(color) ||
+        typeof prompt !== "string" || !prompt.trim() || prompt.length > 2000
+      ) throw Error("请选择主题色并简述背景风格");
+
+      if (active >= 2) throw Error("已有两个任务正在生成，请稍后重试");
+      active++;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 120000);
+      res.on("close", () => controller.abort());
+      try {
+        const plate = await readFile(resolve("apps/web/public/assets/xiaoyi-work/poster/clean-paper.jpg"));
+        const instructions = [
+          "Generate a portrait 3:4 EMPTY background plate for a premium foldable PC poster, matching the reference lighting and print texture.",
+          "Theme " + color + ". Style request: " + prompt + ".",
+          "Only generate the background, without any text, tags, logos, computer, icons or other foreground objects.",
+          "Retain gentle directional light, tonal depth and material highlights; no uniform solid fill.",
+          "Leave gently illuminated quiet areas for dark lettering at upper left and lower center, and for a computer at center right.",
+        ].join(" ");
+        const image = await gptImage(
+          [{ inlineData: { mimeType: "image/jpeg", data: plate.toString("base64") } }, { text: instructions }],
+          controller.signal, "1024x1536",
+        );
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify(image));
+      } finally {
+        active--;
+        clearTimeout(timer);
+      }
+      return;
     }
     if (polishing) {
       if (active >= 2) throw Error("已有两个任务正在生成，请稍后重试");
@@ -474,8 +542,7 @@ export function workbuddyDemoMiddleware(
         const result = await polishDemo(input, async (prompt, signal) => {
           requests.add('polish:' + input.id);
           if(requests.size>1000) requests.delete(requests.values().next().value!);
-          const parts = await google([{text:prompt}], {maxOutputTokens:8192}, textModel, signal);
-          return parts.map((p: {text?:string}) => p.text || '').join('');
+          return prose(prompt,signal);
         }, controller.signal);
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify(result));
@@ -508,7 +575,7 @@ export function workbuddyDemoMiddleware(
       if (!res.destroyed) res.write(JSON.stringify(event) + "\n");
     };
     try {
-      await generateDemo(body, models, controller.signal, emit);
+      await generateDemo(body, workModels, controller.signal, emit);
     } catch (e) {
       emit({
         error: controller.signal.aborted

@@ -16,3 +16,9 @@
 .web-deck-page [data-wb-active=true]{outline:1.5px solid #397be2;outline-offset:3px}.web-deck-page [data-wb-active=true]:before,.web-deck-page [data-wb-active=true]:after{content:'';position:absolute;width:6px;height:6px;background:white;border:1px solid #777;pointer-events:none}
 .web-deck-page [data-wb-active=true]:before{left:-5px;top:-5px}.web-deck-page [data-wb-active=true]:after{right:-5px;bottom:-5px}.web-deck-page [data-wb-object]{position:relative}
 .wbf-object-surface [contenteditable] .rich-object-paragraph{white-space:pre-wrap}
+
+.wb-markdown-direct .md-unit:is(:hover,[data-located]) {
+  outline: 1px solid #999faa;
+  outline-offset: 3px;
+  border-radius: 3px;
+}

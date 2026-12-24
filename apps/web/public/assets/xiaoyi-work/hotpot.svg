@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 720 380">
+  <defs>
+    <linearGradient id="table" x2="1" y2="1"><stop stop-color="#ad171b"/><stop offset="1" stop-color="#640d18"/></linearGradient>
+    <linearGradient id="steel"><stop stop-color="#cba17a"/><stop offset=".3" stop-color="#fff6d5"/><stop offset=".65" stop-color="#e3b688"/><stop offset="1" stop-color="#f8ddb0"/></linearGradient>
+    <radialGradient id="broth"><stop stop-color="#fb6330"/><stop offset="1" stop-color="#c21e0a"/></radialGradient>
+    <g id="bowl">
+      <circle cy="8" r="101" fill="#4e0812" opacity=".55"/>
+      <circle r="101" fill="#fffaec"/><circle r="91" fill="#f8e8cb" stroke="#345477" stroke-width="3"/>
+    </g>
+    <g id="beef">
+      <rect x="-54" y="-18" width="108" height="36" rx="13" fill="#ffe2c8"/>
+      <path fill="#e65850" d="M-47-10Q-22-19 7-9L35-14V10Q13 5-8 12L-46 9Z"/>
+      <path d="M-42 3L-19 1L-7-8M-8 9L18-6L32-5" stroke="#ffbb9e" stroke-width="4" fill="none"/>
+      <ellipse cx="39" rx="12" ry="16" fill="#ad2b2c" stroke="#ffa381" stroke-width="4"/>
+    </g>
+    <g id="leaf">
+      <path fill="#86a730" d="M0 0 Q-48-25-32-53Q-51-85-12-84Q12-117 26-83Q51-80 34-53Q48-35 0 0"/>
+      <path d="M0 1V-69M0-34L-22-60M0-46L20-69" stroke="#dbe574" stroke-width="7" fill="none"/>
+    </g>
+    <g id="mushroom">
+      <circle cy="5" r="31" fill="#713713"/><circle r="31" fill="#ac5e34"/>
+      <path fill="#fae4b5" d="M-23-6L-4-5L3-24L5-5L24 2L5 5L-5 25L-6 5Z"/>
+    </g>
+    <g id="pepper">
+      <path fill="#921416" d="M0 0Q27 28 69-7Q45 4 16-13Q-3-20 0 0"/>
+      <path d="M13-8L32 0" stroke="#ff7844" stroke-width="4"/>
+      <path d="M7-6L-8-14" stroke="#485820" stroke-width="7"/>
+    </g>
+    <g id="onion" fill="none" stroke="#56863a" stroke-width="6"><circle r="7"/><circle cy="16" cx="18" r="5"/></g>
+  </defs>
+  <rect width="720" height="380" fill="url(#table)"/>
+  <g transform="translate(45 46) rotate(-28)">
+    <use xlink:href="#bowl"/>
+    <use xlink:href="#beef" y="-45"/><use xlink:href="#beef" y="-14" x="-12"/><use xlink:href="#beef" y="17" x="8"/><use xlink:href="#beef" y="49"/>
+  </g>
+  <g transform="translate(655 337)">
+    <use xlink:href="#bowl"/>
+    <use xlink:href="#leaf" transform="rotate(-65)"/><use xlink:href="#leaf" transform="rotate(-16)"/><use xlink:href="#leaf" transform="rotate(42)"/>
+    <use xlink:href="#mushroom" x="-38" y="31"/><use xlink:href="#mushroom" x="22" y="18"/>
+  </g>
+  <g transform="translate(352 193) rotate(-23)">
+    <circle cy="11" r="178" fill="#420611" opacity=".6"/>
+    <rect x="-214" y="-33" width="428" height="66" rx="20" fill="none" stroke="url(#steel)" stroke-width="15"/>
+    <circle r="171" fill="#592b21" stroke="url(#steel)" stroke-width="16"/>
+    <circle r="155" fill="#ffcc6e"/>
+    <path d="M0-155A155 155 0 0 0 0 155C-174 70 174-70 0-155" fill="url(#broth)"/>
+    <path d="M0 155C-174 70 174-70 0-155" fill="none" stroke="url(#steel)" stroke-width="10"/>
+    <g fill="#fff4bb"><circle cx="102" cy="-80" r="14"/><circle cx="121" cy="35" r="19"/><circle cx="76" cy="80" r="21"/><circle cx="32" cy="112" r="15"/></g>
+    <g fill="#ffae38"><circle cx="-82" cy="-72" r="6"/><circle cx="-21" cy="-115" r="9"/><circle cx="-113" cy="67" r="8"/><circle cx="-101" cy="81" r="4"/><circle cx="-54" cy="-10" r="9"/><circle cx="-123" cy="8" r="5"/></g>
+    <use xlink:href="#leaf" transform="translate(28 33) rotate(59) scale(.84)"/>
+    <use xlink:href="#mushroom" x="83" y="-32"/><use xlink:href="#mushroom" x="15" y="76"/>
+    <use xlink:href="#pepper" transform="translate(-120 -36) rotate(24)"/>
+    <use xlink:href="#pepper" transform="translate(-76 -95) rotate(45)"/>
+    <use xlink:href="#pepper" transform="translate(-126 36) rotate(-6)"/>
+    <use xlink:href="#pepper" transform="translate(-82 84) rotate(-87)"/>
+    <use xlink:href="#onion" x="-66" y="-44"/><use xlink:href="#onion" x="-10" y="-70"/><use xlink:href="#onion" x="58" y="30"/><use xlink:href="#onion" x="49" y="-108"/>
+  </g>
+  <g transform="translate(645 48) scale(.68)"><use xlink:href="#bowl"/><circle r="82" fill="#782516"/><use xlink:href="#onion"/><use xlink:href="#onion" x="-44" y="24"/><use xlink:href="#onion" x="20" y="-35"/></g>
+  <g transform="translate(-20 370) rotate(-39)" stroke-linecap="round">
+    <path d="M0 0H296M0 26H296" stroke="#eebb79" stroke-width="9"/>
+    <path d="M0 0H118M0 26H118" stroke="#2f1f24" stroke-width="12"/>
+  </g>
+</svg>

@@ -1,3 +1,5 @@
+import {createPrototypeDeck} from "../../../packages/core/prototype-canvas";
+import {createGeneratedDeck} from "../../../packages/core/generated-deck";
 import type { DemoRequest } from "../../../packages/core/workbuddy-demo-state";
 import type {
   DemoGenerationEvent,
@@ -28,6 +30,7 @@ export async function runDemoGeneration(
     24 * 1024 * 1024
   )
     throw Error("总材料超过 24 MB，请减少后重试");
+  const original = request.originalText ?? request.text;
   const sources = await Promise.all(
     request.materials.map(async (m) => ({
       asset: {
@@ -88,6 +91,12 @@ export async function runDemoGeneration(
     signal.throwIfAborted();
     const event = JSON.parse(line) as DemoGenerationEvent;
     if ("error" in event) throw Error(event.error);
+    if ("artifact" in event && event.artifact.kind === "slides") {
+      event.artifact.liveDeck = createGeneratedDeck(event.artifact.deck, original, sources);
+    }
+    if ("artifact" in event && event.artifact.kind === "prototype") {
+      event.artifact.liveDeck = createPrototypeDeck(event.artifact.prototype, original);
+    }
     if ("done" in event) done = true;
     onEvent(event);
   };

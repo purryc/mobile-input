@@ -23,7 +23,7 @@ export interface DemoMaterial extends TargetMaterial {
 export interface DemoCapture {
   id: string;
   kind: "scanner" | "screenshot" | "recording";
-  cameraMode?: "photo" | "scan";
+  cameraMode?: "photo" | "scan" | "video";
   name: string;
   blob: Blob;
   size: number;
@@ -31,6 +31,7 @@ export interface DemoCapture {
   confirmed: boolean;
 }
 export interface DemoRequest {
+  originalText?: string;
   controls?: DemoControlBinding[];
   captures?: DemoCapture[];
   id: string;
@@ -44,6 +45,8 @@ export interface DemoRequest {
   artifacts?: DemoArtifact[];
 }
 export interface DemoDraft {
+  sample?: "styles" | "prompt" | "poster" | "slides" | "haidilao";
+  title?: string;
   controls?: DemoControlBinding[];
   dismissedControls?: string[];
   captures?: DemoCapture[];
@@ -59,6 +62,7 @@ export interface DemoState {
   version: 1;
   active: string;
   drafts: DemoDraft[];
+  archivedPosters?: DemoDraft[];
 }
 export const newDemoDraft = (): DemoDraft => ({
   id: crypto.randomUUID(),
@@ -72,6 +76,15 @@ export const newDemoDraft = (): DemoDraft => ({
   sketches: {},
   requests: [],
 });
+// The composer needs an owner even before there is a task to display.
+export function isPersonalTask(draft: DemoDraft): boolean {
+  return !draft.sample && !!(
+    draft.title?.trim() || draft.text.trim() || draft.requests.length ||
+    draft.materials.length || draft.pendingPhotos.length || draft.captures?.length ||
+    draft.controls?.some(c => c.origin === "manual") ||
+    Object.values(draft.sketches).some(lines => lines.length)
+  );
+}
 export function newDemoState(): DemoState {
   const draft = newDemoDraft();
   return { version: 1, active: draft.id, drafts: [draft] };
@@ -168,6 +181,7 @@ export function snapshotDemoRequest(draft: DemoDraft): DemoRequest {
   return structuredClone({
     id: crypto.randomUUID(),
     at: Date.now(),
+    originalText: draft.text,
     text: projectControlValues(draft, projected) + controlRequestSuffix(draft),
     controls: draft.controls || [],
     captures: (draft.captures || []).filter((c) => c.confirmed),

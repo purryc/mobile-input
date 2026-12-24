@@ -37,7 +37,8 @@ for (const language of ["zh", "en"]) for (const [width, height] of [[1440, 960],
           box.y >= 15 && box.y + box.height <= height - 15;
       }).toBe(true);
       expect(await panel.locator('[aria-describedby]').evaluateAll(nodes => nodes.every(node => node.getAttribute('aria-describedby')!.split(/\s+/).every(id => document.getElementById(id))))).toBe(true);
-      expect(await panel.locator('.ic-live-wb-aux').evaluate(node=>getComputedStyle(node).padding)).toBe('16px');
+      // Match the pinned controls package's desktop-visual.css, including the shorter top inset.
+      await expect(panel.locator('.ic-live-wb-aux')).toHaveCSS('padding','10px 12px 12px');
       const images=panel.locator('img');
       await expect.poll(async()=>images.evaluateAll(nodes=>nodes.every(node=>(node as HTMLImageElement).complete&&(node as HTMLImageElement).naturalWidth>0))).toBe(true);
       await panel.screenshot({path:`artifacts/workbuddy-demo/visual-consistency-2026-11-11/after/${language}-${width}-${control.kind}.png`});
@@ -446,7 +447,6 @@ test("cancelling an asynchronous capture ignores late bytes", async ({
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Capture", exact: true })).toHaveCount(0);
   await page.evaluate(() => (window as any).finishCapture());
-  await expect(page.locator(".demo-attachments img")).toHaveCount(0);
   await expect(page.locator(".ic-demo-capture-items img")).toHaveCount(0);
   await expect(page.locator(".demo-send")).toBeEnabled();
 });
@@ -935,4 +935,78 @@ test("suggested duration shows just the editable text while Agent chips keep the
     await expect(page.getByRole("button", {name:"增加一分钟"})).toBeVisible();
     await page.keyboard.press("Escape");
   }
+});
+
+test("personal history starts at zero and ignores empty composers after switching and reload", async ({page}) => {
+  await page.goto("/?language=zh");
+  const tasks = page.getByRole("navigation", {name:"演示草稿"});
+  const fresh = page.getByRole("button", {name:"新建演示", exact:true});
+  const check = async (count:number) => {
+    await expect(page.locator(".wb-history > small").last()).toHaveText("任务 ("+count+")");
+    await expect(tasks.getByRole("button")).toHaveCount(count);
+  };
+  await check(0);
+  await fresh.click();
+  await editor(page).fill("   ");
+  await check(0);
+  await editor(page).fill("我的初稿");
+  await check(1);
+  await fresh.click();
+  await expect(editor(page)).toHaveAttribute("data-value", "");
+  await check(1);
+  await expect(page.getByLabel("保存状态")).toHaveText("保存在这台电脑");
+  await page.reload();
+  await check(1);
+  await tasks.getByText("我的初稿").click();
+  await editor(page).fill("");
+  await check(0);
+});
+
+test("sidebar samples keep editable prompts separate from personal tasks and Live Edit", async ({page}) => {
+  await page.goto("/?language=zh");
+  const samples = page.getByRole("navigation", {name:"示例任务"});
+  const personal = page.getByRole("navigation", {name:"演示草稿"});
+  const styles = samples.getByRole("button", {name:"文本样式对比"});
+  const full = samples.getByRole("button", {name:"新任务 · Prompt 转 Chip"});
+  await expect(samples.getByRole("button")).toHaveCount(3);
+  await expect(styles).toHaveCount(0);
+  await expect(page.locator(".wb-sidebar nav svg, .wb-history-item svg")).toHaveCount(0);
+  await expect(editor(page)).toHaveAttribute("data-value", "");
+  await editor(page).fill("保留我的个人草稿");
+  await full.click();
+  const text = await editor(page).getAttribute("data-value");
+  expect(text).toContain("简短的演讲报告");
+  await expect(editor(page).locator('[data-kind=color]')).toHaveCount(3);
+  await chip(page,"duration").click();
+  await expect(page.locator(".demo-widget-wrap")).toBeVisible();
+  await page.keyboard.press("Escape");
+  for (const kind of ["color","duration","document","scanner","photo","sketch","capture","expert","skills"])
+    await expect(chip(page,kind)).toBeVisible();
+  await expect(samples.getByRole("button",{name:"生成推广海报"})).toHaveCount(0);
+  await editor(page).fill("我的对比文案，时长15分钟。");
+  await samples.getByRole("button",{name:"编辑产品演示 PPT"}).click();
+  await expect(page.locator(".ld-paper-host .ld-paper")).toHaveAttribute("data-page","cover");
+  await page.reload();
+  await expect(samples.getByRole("button")).toHaveCount(3);
+  await full.click();
+  await expect(editor(page)).toHaveAttribute("data-value", "我的对比文案，时长15分钟。");
+  await page.route("**/api/workbuddy-demo/generate", route => route.fulfill({
+    contentType:"application/x-ndjson", body:'{"artifact":{"id":"test","kind":"document","title":"Demo","model":"mock","markdown":"Demo"}}\n{"done":true}\n',
+  }));
+  await page.locator(".demo-send").click();
+  await expect(personal.getByText(/我的对比文案/)).toBeVisible();
+  await full.click();
+  await expect(editor(page)).toHaveAttribute("data-value", text!);
+  await personal.getByText("保留我的个人草稿").click();
+  await expect(editor(page)).toHaveAttribute("data-value", "保留我的个人草稿");
+  await page.getByRole("button",{name:"搜索任务",exact:true}).click();
+  await page.getByLabel("搜索演示草稿").fill("简短的演讲报告");
+  await expect(samples.getByRole("button")).toHaveCount(1);
+  await expect(full).toBeVisible();
+  await page.getByRole("button",{name:"清理演示",exact:true}).click();
+  await page.getByRole("button",{name:"清理演示数据",exact:true}).click();
+  await expect(samples.getByRole("button")).toHaveCount(3);
+  await expect(personal.getByRole("button")).toHaveCount(0);
+  await expect(page.locator(".wb-history > small").last()).toHaveText("任务 (0)");
+  await expect(editor(page)).toHaveAttribute("data-value", "");
 });

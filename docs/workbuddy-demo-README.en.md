@@ -1,5 +1,7 @@
 # Xiaoyi Work standalone Web demo
 
+> Current Live Edit branch · [Product brief](xiaoyi-work-prb.md) · [Feature specification and acceptance tests](xiaoyi-work-specification.md) · [Artifact targeting](xiaoyi-work-artifact-labels.md) · [PPT guide](xiaoyi-work-ppt-live.md)
+
 Production demo (no viewer login): https://xiaoyi-work.vercel.app
 
 A self-contained Web project for one computer or a Vercel deployment. It includes the Xiaoyi Work interface, bilingual multimodal composer, local draft storage, contextual prompt polishing, Gemini generation service, result editor, assets, tests and deployment configuration. No phone/tablet app, Mac bridge or original Mobile Input checkout is required.

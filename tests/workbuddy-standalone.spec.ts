@@ -188,7 +188,7 @@ test("sketch coordinates, undo, confirmation, documents and stored snapshots", a
   await open(page);
   await editor(page).fill(prompt);
   await page.locator(".ic-sentence-token[data-kind=sketch]").click();
-  const canvas = page.getByLabel("布局画板"),
+  const canvas = page.getByRole("img", {name:"手绘批注"}),
     bounds = (await canvas.boundingBox())!;
   await page.mouse.move(
     bounds.x + bounds.width * 0.2,
@@ -201,13 +201,14 @@ test("sketch coordinates, undo, confirmation, documents and stored snapshots", a
     { steps: 5 },
   );
   await page.mouse.up();
-  await expect(canvas.locator("polyline")).toHaveCount(1);
-  const points = await canvas.locator("polyline").getAttribute("points");
-  const [x, y] = points!.split(" ")[0].split(",").map(Number);
-  expect(Math.abs(x - 65.6)).toBeLessThan(1.5);
-  expect(Math.abs(y - 38.4)).toBeLessThan(1.5);
+  await expect(canvas).toHaveAttribute("data-stroke-count","1");
+  // 1.9 paints to a high-DPI canvas. Check the stroke at the requested coordinates.
+  expect(await canvas.evaluate((c: HTMLCanvasElement) => {
+    const pixels = c.getContext("2d")!.getImageData(c.width*.2-2, c.height*.2-2, 5, 5).data;
+    return pixels.some((n,i)=>i%4===3 && n>0);
+  })).toBe(true);
   await page.getByRole("button", { name: "撤销笔迹" }).click();
-  await expect(canvas.locator("polyline")).toHaveCount(0);
+  await expect(canvas).toHaveAttribute("data-stroke-count","0");
   await page.mouse.move(bounds.x + 25, bounds.y + 25);
   await page.mouse.down();
   await page.mouse.move(bounds.x + 125, bounds.y + 75, { steps: 5 });
