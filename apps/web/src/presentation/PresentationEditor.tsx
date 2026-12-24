@@ -1,3 +1,4 @@
+import {VideoExport,deckMovie} from "./VideoExport";
 import {PrototypeMap} from "./PrototypeMap";
 import {PrototypePreview} from "./PrototypePreview";
 import { LiveRecognition, livePauseMs } from "./LiveRecognition";
@@ -865,7 +866,7 @@ export function PresentationEditor({
     },
     stopLive,
     () =>
-      !playing && modeRef.current !== "live" &&
+      !playing && !document.querySelector("dialog[open]") && modeRef.current !== "live" &&
       !composing.current &&
       !panelRef.current?.open,
     () => canvasIntent.current,
@@ -1083,7 +1084,7 @@ export function PresentationEditor({
     if (!panel || (!panel.open && !panel.waiting) ||
         (panel.open && !parameterKind && !panel.historyAnchor && !["color","font","icon","pictures","sketch"].includes(panel.kind))) return;
     const close = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
+      if (document.querySelector(".vx-dialog[open]") || e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
       if (!panel.open || panel.historyAnchor || panel.kind==="pictures" || panel.kind==="sketch") dismiss();
       else closeParameter();
     };
@@ -1218,6 +1219,8 @@ export function PresentationEditor({
         {playing && <PrototypePreview deck={deck} index={index} onClose={()=>setPlaying(false)}/>}
         {onResults && !page.prototype && <GeneratedActions deck={deck} name={name} index={index}
           onPlay={()=>{chatMic.current?.cancel(); stopLive();}}/>}
+        <VideoExport source={()=>deckMovie(name,deck,index,target.page?.id===page.id?target.object?.id:undefined)}
+          onOpen={()=>{chatMic.current?.cancel();stopLive()}}/>
         <button
           className="ld-button"
           aria-label={chat ? "收起对话" : "展开对话"}

@@ -1,3 +1,5 @@
+import {VideoExport,deckMovie,type FrameSource,type Movie} from "./presentation/VideoExport";
+import { createPrototypeDeck } from "../../../packages/core/prototype-canvas";
 import { Clarification, documentSemantics } from "./workbuddy-semantic";
 import { displayFont } from "../../../packages/core/poster-adjustments";
 import {controlLabel,valueLabel} from "../../../packages/core/workbuddy-demo-controls";
@@ -139,7 +141,7 @@ function Slide({
             change={(title) => change({ title })}
           />
         ) : (
-          <h1>{page.title}</h1>
+          <h1 data-video-id="title">{page.title}</h1>
         )
       }
       body={
@@ -150,7 +152,7 @@ function Slide({
             change={(body) => change({ body })}
           />
         ) : (
-          <div>{page.body}</div>
+          <div data-video-id="body">{page.body}</div>
         )
       }
       photos={page.photoIds.map((id) => {
@@ -170,6 +172,120 @@ function Slide({
     />
   );
 }
+function resultMovie(a: DemoArtifact, materials: DemoMaterial[], initial: number): Movie {
+  const name = a.title;
+  if (a.liveDeck) return deckMovie(name, a.liveDeck, initial);
+  if (a.kind === "prototype") return deckMovie(name, createPrototypeDeck(a.prototype, ""), initial);
+  if (a.kind === "slides")
+    return {
+      name,
+      initial,
+      frames: a.deck.pages.map((page) => ({
+        title: page.title,
+        caption: page.notes || page.title,
+        labels: new Map([
+          ["title", uiText("标题")],
+          ["body", uiText("正文")],
+        ]),
+        content: <Slide page={page} materials={materials} />,
+      })),
+    };
+  if (a.kind === "image")
+    return {
+      name,
+      initial: 0,
+      frames: [
+        {
+          title: name,
+          caption: name,
+          labels: new Map([["image", uiText("图片")]]),
+          prepare: a.tint ? (root) => renderTintedImage(root.querySelector("canvas")!, a) : undefined,
+          content: (
+            <div className="vx-picture" data-video-id="image">
+              {a.tint ? <canvas /> : <img src={`data:${a.mime};base64,${a.data}`} alt="" />}
+            </div>
+          ),
+        },
+      ],
+    };
+
+  // Split the rendered Markdown by measured lines, keeping labels tied to the source block.
+  const targets = documentTargets(a),
+    frames: FrameSource[] = [];
+  const ctx = document.createElement("canvas").getContext("2d")!;
+  let used = 0,
+    blocks: ReactNode[] = [],
+    labels = new Map<string, string>(),
+    title = "",
+    caption = "";
+  function finish() {
+    frames.push({
+      title: title || name,
+      caption: caption || title || name,
+      labels,
+      content: <article className="vx-document">{blocks}</article>,
+    });
+    used = 0;
+    blocks = [];
+    labels = new Map();
+    title = "";
+    caption = "";
+  }
+  for (const {
+    id,
+    value: { unit, style },
+  } of targets.items) {
+    const text = markdownLeaves(unit.text)
+      .map((l) => l.text)
+      .join("");
+    if (!text.trim()) continue;
+    const size = unit.heading === 1 ? 46 : unit.heading ? 36 : 28;
+    const family = style?.fontFamily ? displayFont(style.fontFamily) : "sans-serif";
+    const weight = unit.heading ? 700 : 400;
+    ctx.font = weight + " " + size + "px " + family;
+    const lines: string[] = [];
+    let line = "";
+    for (const ch of text) {
+      if (ch === "\n" || ctx.measureText(line + ch).width > 1090) {
+        lines.push(line);
+        line = "";
+      }
+      if (ch !== "\n") line += ch;
+    }
+    lines.push(line);
+    const lineHeight = Math.ceil(size * 1.5);
+    while (lines.length) {
+      const count = Math.floor((608 - used) / lineHeight);
+      if (count < 1 || (used && unit.heading && count === 1)) {
+        finish();
+        continue;
+      }
+      const part = lines.splice(0, count);
+      if (!title) title = part[0].slice(0, 36);
+      if (!caption && !unit.heading) caption = part.join("");
+      labels.set(id, targets.label(id, uiLanguage() === "en") || id);
+      blocks.push(
+        <div
+          key={id}
+          data-video-id={id}
+          style={{
+            fontSize: size,
+            lineHeight: lineHeight + "px",
+            color: style?.color,
+            fontFamily: family,
+            fontWeight: weight,
+          }}
+        >
+          {part.join("\n")}
+        </div>,
+      );
+      used += part.length * lineHeight + 20;
+    }
+  }
+  if (blocks.length || !frames.length) finish();
+  return { name, initial: 0, frames };
+}
+
 function artifactBody(artifact: DemoArtifact): DemoOutput {
   if (artifact.kind === "prototype") return {kind:"prototype",prototype:artifact.prototype};
   if (artifact.kind === "slides")
@@ -503,6 +619,7 @@ function ArtifactEditor({
           <b>{artifact.title}</b>
         </span>
         <span />
+        <VideoExport source={()=>resultMovie(artifact,materials,index)} disabled={artifact.kind==="image"&&artifact.hidden}/>
         <button
           disabled={artifact.kind === "image" && artifact.hidden}
           aria-label={uiText("下载成果")}
@@ -942,6 +1059,7 @@ export function DemoTaskView({
               <div className="wbf-document">
                 <div className="wbf-file-meta">
                   <span><FileIcon kind={chosen.artifact.kind}/><b>{chosen.artifact.title}</b></span>
+                  <VideoExport key={chosen.artifact.id} source={()=>deckMovie(chosen.artifact.title,chosen.artifact.liveDeck!,0)} disabled={chosen.request.status==="running"}/>
                   <button disabled={chosen.request.status==="running"}
                     onClick={()=>onOpenLive(chosen.request.id,chosen.artifact.id)}>
                     <I.Pencil size={16}/>Live Edit
