@@ -1,5 +1,7 @@
 import { openAIKey } from "./workbuddy-openai.js";
 
+export const liveModel = "gpt-live-1.2";
+
 // The client can only negotiate the microphone and event channel. Never pass
 // client-supplied instructions, delegation settings or credentials upstream.
 export async function startLiveSession(input: unknown, signal: AbortSignal) {
@@ -26,7 +28,7 @@ export async function startLiveSession(input: unknown, signal: AbortSignal) {
     },
     body: JSON.stringify({
       session: {
-        model: "gpt-live-1.2",
+        model: liveModel,
         store: false,
         delegation: { type: "client" },
         speech_eagerness: "low",

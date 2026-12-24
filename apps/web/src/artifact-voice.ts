@@ -13,17 +13,11 @@ type Sink = {
   target: () => string | undefined;
   speaking?: (active: boolean, target?: string) => void;
   bind?: (target?: string) => void;
-  pauseMs?: (pending: string) => number;
+  pauseMs?: (pending: string, quietFor: number) => number;
+  waitForMore?: (text:string)=>boolean;
   preview?: (text: string, target?: string) => void;
   commit: (text: string, target?: string) => void;
 };
-
-// Incomplete values may be finalized by ASR, but must never become artifact text.
-export function unfinishedInstruction(text: string) {
-  return /(?:改成|改为|换成|换为|设为|写成|写为|增加|添加|change\s+.+\s+to|replace\s+.+\s+with)[\s。.…！!?？「『“"']*$/i.test(
-    text.trim(),
-  );
-}
 
 /** Artifact submission policy. The shared recognition transport stays unchanged. */
 export class ArtifactVoice {
@@ -36,6 +30,7 @@ export class ArtifactVoice {
   private bound = false;
   private speaking = false;
   private quiet?: ReturnType<typeof setTimeout>;
+  private quietSince?: number;
   private generation = 0;
   private releasing = false;
   private failed = false;
@@ -50,10 +45,11 @@ export class ArtifactVoice {
           sink.phase(phase);
           if (phase === "idle" && !this.releasing && this.mode !== "off") {
             this.endSpeech();
+            const pending = this.pending();
             this.mode = "off";
             sink.mode("off");
             clearTimeout(this.quiet);
-            sink.text(this.text.slice(this.submitted));
+            sink.text(pending);
           }
         },
         error: (message) => { this.failed = true; sink.error(message); },
@@ -61,12 +57,26 @@ export class ArtifactVoice {
         // not speech events. Some engines only provide the first transcript.
         speechStart: sink.speaking && (() => {
           clearTimeout(this.quiet);
+          // The meter can pick up a breath with no words. Rebind only on a
+          // distinct new onset, not on each level sample or a late transcript.
+          if (this.mode === "live" && this.quietSince !== undefined &&
+              performance.now() - this.quietSince >= 500 && !this.pending().trim())
+            this.endSpeech();
+          this.quietSince = undefined;
           this.beginSpeech();
         }),
-        speechEnd: sink.speaking && (() => this.schedule()),
+        speechEnd: sink.speaking && (() => {
+          this.quietSince = performance.now();
+          this.schedule();
+        }),
         text: (text) => {
+          const previous = this.text;
           this.text = text;
-          const pending = text.slice(this.submitted);
+          // Live may send a standalone space long after a complete word.
+          // Retain the space for subsequent copy but do not restart silence.
+          if (this.sink.pauseMs && text.trimEnd() === previous.trimEnd()) return;
+          const pending = this.pending();
+          if (this.mode === "live" && this.submitted && !pending) return;
           if (pending.trim()) this.beginSpeech();
           sink.text(pending);
           sink.preview?.(pending, this.target);
@@ -74,11 +84,18 @@ export class ArtifactVoice {
         },
         finalized: (text) => {
           this.finals += text;
+          if (this.sink.pauseMs && !text.trim()) return;
           this.schedule();
         },
       },
       { keepListeningOnSilence: true },
     );
+  }
+  // A closing mark can arrive in its own delta after the previous command
+  // was applied. Never let it bind the next pointer target or submit an edit.
+  private pending(source = this.text) {
+    const tail = source.slice(this.submitted);
+    return this.mode === "live" && this.submitted ? tail.replace(/^[\s。！？.!?，,；;…]+/, "") : tail;
   }
   private beginSpeech() {
     if (!this.bound) {
@@ -92,6 +109,7 @@ export class ArtifactVoice {
     }
   }
   private endSpeech() {
+    this.quietSince = undefined;
     if (this.speaking) this.sink.speaking?.(false);
     this.speaking = false;
     this.bound = false;
@@ -116,27 +134,28 @@ export class ArtifactVoice {
     clearTimeout(this.quiet);
     if (this.mode !== "live") return;
     const generation = this.generation;
+    const quietFor = this.quietSince === undefined ? 0 : performance.now() - this.quietSince;
     this.quiet = setTimeout(() => {
       if (generation === this.generation && this.mode === "live") this.flush();
-    }, this.sink.pauseMs?.(this.text.slice(this.submitted)) ?? 800);
+    }, this.sink.pauseMs?.(this.pending(), quietFor) ?? 800);
   }
   private flush() {
-    if (this.sink.speaking && !this.text.slice(this.submitted).trim()) {
+    if (this.sink.speaking && !this.pending().trim()) {
       this.endSpeech();
       return;
     }
-    const text = this.finals.slice(this.submitted).trim();
+    const text = this.pending(this.finals).trim();
     // Do not execute an older final prefix while an ASR revision is still pending.
     if (
       !text ||
       this.text.trim() !== this.finals.trim() ||
-      unfinishedInstruction(text)
+      this.sink.waitForMore?.(text)
     )
       return;
     this.submitted = this.finals.length;
     this.sink.commit(text, this.target);
     this.endSpeech();
-    this.sink.text(this.text.slice(this.submitted));
+    this.sink.text(this.pending());
   }
   async release() {
     if (this.mode !== "push-to-talk" || this.releasing) return;
@@ -153,6 +172,7 @@ export class ArtifactVoice {
     this.releasing = false;
   }
   cancel() {
+    const pending = this.pending();
     ++this.generation;
     clearTimeout(this.quiet);
     this.mode = "off";
@@ -160,6 +180,6 @@ export class ArtifactVoice {
     this.sink.mode("off");
     this.engine.cancel();
     this.endSpeech();
-    this.sink.text(this.text.slice(this.submitted));
+    this.sink.text(pending);
   }
 }

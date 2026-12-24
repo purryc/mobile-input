@@ -1,6 +1,6 @@
 import { AuxiliaryPanel, ImageWidget, SketchWidget } from "@mobile-input/controls";
 import { Minus, Pencil, Plus, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { columnIds, columnNames, inkBounds, scaleInk, type Ink } from "../../../../packages/core/slide-sketch";
 import "./slide-sketch.css";
 
@@ -26,6 +26,34 @@ export function SlideSketch({
   onClose: () => void;
 }) {
   const [zoom, setZoom] = useState(100);
+  const layer = useRef<HTMLDivElement>(null);
+  const [titlePin, setTitlePin] = useState<Pick<Spot, "x" | "y">>();
+  useLayoutEffect(() => {
+    if (marker || strokes.length) return;
+    const host = layer.current?.parentElement;
+    const title = host?.querySelector<HTMLElement>('.ld-paper [data-role="title"]');
+    if (!host || !title) return;
+    // A voice-only layout request has no pointer. Anchor to the visible
+    // heading text, which can be much shorter than its bounding box.
+    const locate = () => {
+      const page = host.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(title.firstElementChild ?? title);
+      const text = range.getBoundingClientRect();
+      if (!text.width || !page.width || !page.height) return;
+      const x = text.right + 40 < page.right ? text.right + 11 : text.left - 35;
+      setTitlePin({
+        x: Math.max(5, x - page.left) / page.width,
+        y: Math.min(page.height - 5, Math.max(28, text.top + text.height / 2 + 11 - page.top)) / page.height,
+      });
+    };
+    locate();
+    const observer = new ResizeObserver(locate);
+    observer.observe(host);
+    observer.observe(title);
+    return () => observer.disconnect();
+  }, [marker, strokes.length]);
+  const pin = marker ?? titlePin;
   const bounds = inkBounds(strokes);
   const extent = Math.max(bounds.right - bounds.left, bounds.bottom - bounds.top);
   function resize(next: number) {
@@ -33,12 +61,13 @@ export function SlideSketch({
     setZoom(next);
   }
   return (
-    <div className="ld-ink-layer input-controls-theme">
-      {!strokes.length && marker && (
+    <div ref={layer} className="ld-ink-layer input-controls-theme">
+      {busy && <div className="ld-layout-progress" role="status">正在重新排版…</div>}
+      {!strokes.length && pin && (
         <span
           className="ld-ink-pin"
           aria-label="画笔起点"
-          style={{ left: marker.x * 100 + "%", top: marker.y * 100 + "%" }}
+          style={{ left: pin.x * 100 + "%", top: pin.y * 100 + "%" }}
         >
           <Pencil size={15} />
         </span>
@@ -119,6 +148,23 @@ export function ColumnPictures({
   const [urls, setUrls] = useState(() => presets.map((src, i) => existing[i] || src));
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [preparing, setPreparing] = useState(() => !existing.every(Boolean));
+  useEffect(() => {
+    if (!preparing) return;
+    let active = true;
+    const images = urls.map(src => {
+      const image = new Image();
+      image.src = src;
+      return image.decode();
+    });
+    Promise.all([Promise.allSettled(images), new Promise(resolve => setTimeout(resolve, 1050))])
+      .then(([results]) => {
+        if (!active) return;
+        setError(results.some(r => r.status === "rejected"));
+        setPreparing(false);
+      });
+    return () => { active = false; };
+  }, [preparing, urls]);
   const file = useRef<HTMLInputElement>(null);
   async function replace(photo: File) {
     setLoading(true);
@@ -146,7 +192,12 @@ export function ColumnPictures({
         }}
       />
       <div className="ld-column-pictures">
-        <ImageWidget
+        {preparing ? (
+          <div className="ld-image-progress" role="status">
+            <span>正在加载推荐图片…</span>
+            <div aria-hidden="true"><i/><i/><i/></div>
+          </div>
+        ) : <ImageWidget
           busy={loading}
           project={{ sample: true }}
           suggestions={urls.map((thumbnail, i) => ({
@@ -166,7 +217,7 @@ export function ColumnPictures({
             setUrls(presets);
             setError(false);
           }}
-        />
+        />}
         {error && <div role="alert">图片无法读取，请换一张。</div>}
       </div>
     </AuxiliaryPanel>

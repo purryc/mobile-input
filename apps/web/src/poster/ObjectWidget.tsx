@@ -9,8 +9,7 @@ import {
 } from "react";
 import { useObjectPanel } from "./useObjectPanel";
 
-// Anchor the pair to the poster. Normal column flow keeps the panel exactly
-// eight pixels below its real trigger even when text wraps or the stage moves.
+// Keep the trigger in normal flow. The mouse panel may expand above or below it.
 export function ObjectWidget({
   target,
   groupTargets,
@@ -71,7 +70,7 @@ export function ObjectWidget({
   const defaultWidth = Object.prototype.hasOwnProperty.call(widgetWidths, kind)
     ? widgetWidths[kind as keyof typeof widgetWidths]
     : widgetWidths.document;
-  const { compact, alignEnd, ...pos } = useObjectPanel(
+  const { compact, alignEnd, offset, ...pos } = useObjectPanel(
     target,
     paper,
     root,
@@ -93,7 +92,7 @@ export function ObjectWidget({
       data-owner={target}
       data-open={open}
       data-compact={compact || undefined}
-      style={{ ...pos, alignItems: alignEnd ? "flex-end" : undefined, transform: centered ? "translateY(-50%)" : undefined, visibility: hidden ? "hidden" : undefined }}
+      style={{ ...pos, alignItems: alignEnd ? "flex-end" : undefined, transform: centered ? "translateY(-50%)" : pos.transform, visibility: hidden ? "hidden" : undefined }}
     >
       {!historyAnchor && <div className="pe-object-chip-row">
         {triggerMode !== "none" && (
@@ -136,6 +135,7 @@ export function ObjectWidget({
       {open && (
         <div
           className="pe-widget-body"
+          style={offset ? { position: "relative", left: offset } : undefined}
           data-controls-surface="canvas"
           id={id}
           onFocusCapture={() => {

@@ -324,3 +324,81 @@
     flex-shrink: 0;
   }
 }
+
+.ld-paper[data-sampled] .proto-tile {
+  transform: scale(1.04,.92);
+}
+.ld-paper[data-sampled] .proto-tile:not([data-chosen]) {
+  background: white;
+  border-radius: 3.3cqw;
+  box-shadow: 0 0.55cqw 2.6cqw #3a101214;
+}
+.ld-paper[data-sampled] [data-component="button"] {
+  box-shadow: 0 1cqw 3cqw color-mix(in srgb,var(--accent) 24%,transparent);
+}
+@keyframes reference-pulse {
+  0%,100% {scale:1}
+  25% {scale:.94}
+  62% {scale:var(--pulse-size)}
+}
+@media (prefers-reduced-motion:reduce){
+  .ld-paper[data-platform] [data-component="button"] {animation:none!important}
+}
+
+.ld-paper[data-menu-style] .proto-tile {
+  transform: scale(1.04,.91);
+  border-radius: 3.4cqw;
+  border: 1px solid #16151f10;
+}
+.ld-paper[data-menu-style] .proto-tile:not([data-chosen]) {
+  background: #fff;
+  box-shadow: 0 .6cqw 2.6cqw #34202413;
+}
+.ld-paper[data-menu-style] .proto-tile[data-chosen] {
+  border-color: var(--accent);
+  box-shadow: none;
+}
+.ld-paper[data-menu-style] .menu-price {
+  color: var(--accent);
+  font-weight: 750;
+}
+.ld-paper[data-menu-style] [data-slide-object^="symbol-"] .ld-badge {
+  background: color-mix(in srgb,var(--accent) 8%,white);
+  border-radius: 50%;
+}
+.menu-preparing {
+  position:absolute;
+  inset:0;
+  z-index:9;
+  display:grid;
+  place-items:center;
+  border-radius:inherit;
+  background:#f7f8fac2;
+  backdrop-filter:blur(2px);
+}
+.menu-preparing span {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  font-size:15px;
+  font-weight:500;
+  color:#202630;
+  background:white;
+  padding:16px 20px;
+  border-radius:18px;
+  box-shadow:0 6px 32px #20293622;
+}
+.menu-preparing span::before{
+  content:"";
+  width:16px;
+  height:16px;
+  border:2px solid #d6e5fc;
+  border-top-color:#2a68be;
+  border-radius:50%;
+  animation:menu-spin .75s linear infinite;
+}
+@keyframes menu-spin {to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.menu-preparing span::before{animation:none}}
+.ld-editor:has(.menu-preparing) .pe-widget-pair[data-owner="background"] {
+  visibility: hidden;
+}

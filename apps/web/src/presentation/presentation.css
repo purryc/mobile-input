@@ -711,7 +711,7 @@
 
 /* In-canvas controls keep their scope when opened from a history value. */
 .ld-batch-scope { font-size:11px; color:#656071; }
-.ld-editor .pe-object-chip-row { flex-wrap:wrap; }
+.ld-editor .pe-object-chip-row { flex-wrap:wrap; flex-shrink:0; }
 /* Keep the chip measurable when resizing back to a full panel. */
 .ld-editor .pe-widget-pair[data-compact] > .pe-object-chip-row {
   position: absolute;
@@ -845,13 +845,34 @@
   align-items: flex-start;
   gap: 6px;
 }
-.ld-editor .pe-widget-pair[data-open="true"] .ld-action-stack { order: -1; }
+@media not (any-pointer: fine) {
+  .ld-editor .pe-widget-pair[data-open="true"] .ld-action-stack { order: -1; }
+}
 .ld-editor .pe-object-chip-row:has(.ld-action-stack) {
   max-height: min(320px, 36dvh);
   overflow: auto;
   scrollbar-width: thin;
   padding: 5px;
   margin: -5px;
+}
+@media (any-pointer: fine) {
+  .ld-editor .pe-object-chip-row:has(.ld-action-stack) {
+    padding: 0;
+    margin: 0;
+  }
+}
+@media (any-pointer: fine) and (max-width: 1024px) {
+  .ld-editor .pe-object-chip-row .ld-action-stack {
+    flex-flow: row wrap;
+  }
+  .ld-editor .pe-widget-body:has([data-parameter="size"]) :is(.ic-live-wb-aux, .ic-live-wb-aux-body) {
+    overflow: visible;
+  }
+  .ld-editor .pe-widget-body [data-parameter="size"] .ic-widget-footer {
+    position: sticky;
+    bottom: 8px;
+    background: #f5f7fc;
+  }
 }
 .ld-paper-host .ld-paper { user-select: none; }
 .ld-marquee {

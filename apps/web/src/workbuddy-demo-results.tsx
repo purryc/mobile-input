@@ -1,4 +1,4 @@
-import { documentSemantics } from "./workbuddy-semantic";
+import { Clarification, documentSemantics } from "./workbuddy-semantic";
 import { displayFont } from "../../../packages/core/poster-adjustments";
 import {controlLabel,valueLabel} from "../../../packages/core/workbuddy-demo-controls";
 import {CaptureTile} from "@mobile-input/controls";
@@ -415,7 +415,8 @@ function ArtifactEditor({
         return true;
       }
       let edit;
-      if (artifact.kind==="document" && binding) {
+      if (artifact.kind==="document") {
+        if (!binding) return "cancel";
         semanticJob.current?.abort();
         const job = new AbortController();
         semanticJob.current = job;
@@ -423,7 +424,7 @@ function ArtifactEditor({
         try {
           edit = await documentSemantics(artifact,raw,binding,job.signal);
         } catch (e) {
-          if (!job.signal.aborted) setError(e instanceof Error && e.message.startsWith("请") ? e.message : "GPT 解析失败，请重试");
+          if (!job.signal.aborted) setError(e instanceof Clarification || (e instanceof Error && e.message.startsWith("请")) ? e.message : "编辑模型未能完成，请重试");
           return "cancel";
         }
         if (job.signal.aborted) return "cancel";

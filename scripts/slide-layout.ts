@@ -17,6 +17,7 @@ export async function layoutSlide(
   const data = input as {
     prompt: string;
     strokes: number[][][];
+    columnSample?: boolean;
     objects: { id: string; label: string; text?: string; box: SlideBox }[];
   };
   if (
@@ -49,6 +50,13 @@ export async function layoutSlide(
     )
   )
     throw Error("草图或页面对象无效");
+  if (data.columnSample === true) {
+    const result = await models.text([{text:
+      "根据用户确认的归一化手绘轨迹判断布局。画出三个并排区域（可共用边线），每列上图下文时选 columns。仅一两个框、歧义或未完成选 clarify。以实际轨迹为准。\n"+
+      JSON.stringify({prompt:data.prompt,strokes:data.strokes})}],
+      {type:"OBJECT",properties:{layout:{type:"STRING",enum:["columns","clarify"]}}},signal);
+    return {layout:result?.layout==="columns"?"columns":"clarify"};
+  }
   const result = (await models.text(
     [
       {

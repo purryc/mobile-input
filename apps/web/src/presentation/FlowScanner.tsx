@@ -61,7 +61,7 @@ export function FlowScanner({ owner, bounds, onClose, onAdopt, onReading }: {
               if (Array.isArray(nodes) && nodes.length>=2 && nodes.length<=6 && nodes.every(n=>typeof n==="string")) flowNodes=nodes;
             }
           }
-        } catch { /* Retain the scan when local recognition is unavailable. */ }
+        } catch { /* Retain the scan when recognition is unavailable. */ }
         if (request.current !== ticket || controller.signal.aborted) return;
         const fit = Math.min(bounds.width / canvas.width, bounds.height / canvas.height);
         const width = canvas.width * fit, height = canvas.height * fit;
@@ -90,6 +90,7 @@ export function FlowScanner({ owner, bounds, onClose, onAdopt, onReading }: {
       onCancel={onClose}
       onConfirm={confirm}
     />}
+    {!reading && <small>确认后将扫描图发送至 OpenAI 识别流程。</small>}
     {error && <p role="alert">{error}</p>}
   </AuxiliaryPanel>;
 }

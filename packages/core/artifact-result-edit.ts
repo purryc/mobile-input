@@ -151,6 +151,22 @@ export function editResultByName(
           ? "请说出" + name + "的序号"
           : "这份文档没有对应的" + name,
     };
+  return applyDocumentEdit(doc,targets,target.id,edit);
+}
+
+type DocumentEdit =
+  | {kind:"locate" | "delete" | "replace"}
+  | {kind:"text"; value:string}
+  | {kind:"font" | "color" | "style"; patch:ArtifactStyle};
+
+export function applyDocumentEdit(
+  doc: DocumentOutput & {id?: string}, targets:DocumentBinding["targets"],
+  id:string, edit:DocumentEdit
+): ResultEdit {
+  const target = targets.get(id);
+  if (!target) return {error:"原对象已变化，请重新指定"};
+  const name = artifactPartNames[target.part][0];
+  const current = documentTargets(doc);
   const latest = current.get(target.id);
   if (
     current.scope !== targets.scope ||
@@ -192,7 +208,7 @@ export function editResultByName(
     };
   }
   if (edit.kind === "replace") return { error: "请说出新的" + name + "内容" };
-  if (!Object.keys(edit.patch).length)
+  if (!("patch" in edit) || !Object.keys(edit.patch).length)
     return { error: "请指定具体的颜色或字体" };
   return {
     targetId: latest.id,

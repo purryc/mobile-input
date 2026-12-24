@@ -1,6 +1,5 @@
-import { decisionModel } from "./workbuddy-decisions.js";
-import { startLiveSession } from "./workbuddy-live-session.js";
-import { gptModel, gptText, openAIKey } from "./workbuddy-openai.js";
+import { startLiveSession, liveModel } from "./workbuddy-live-session.js";
+import { gptModel, gptText, openAIKey, decisionModel, gptImage, imageModel } from "./workbuddy-openai.js";
 import { interpret } from "./workbuddy-semantic.js";
 import {scanFlow} from "./slide-flow.js";
 import {layoutSlide} from './slide-layout.js';
@@ -12,7 +11,6 @@ import { readFile, unlink } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   generateDemo,
   validateDemoGeneration,
@@ -22,95 +20,12 @@ import {
 
 import {captionsFromFile} from './poster-file-source.js';
 
-const keyFile =
-  process.env.WORKBUDDY_DEMO_KEY_FILE ||
-  resolve(
-    fileURLToPath(new URL("..", import.meta.url)),
-    "artifacts/workbuddy-demo/google-api-key",
-  );
-const textModel = process.env.INPUT_AGENT_DECK_MODEL || "gemini-3.8-flash";
-const imageModel =
-  process.env.WORKBUDDY_DEMO_IMAGE_MODEL || "gemini-3.1-flash-image";
-async function credential() {
-  return process.env.GOOGLE_API_KEY || (await readFile(keyFile, "utf8")).trim();
+const workModels: DemoModels = {text:gptText,imageName:imageModel,image:gptImage};
+async function prose(prompt:string, signal:AbortSignal) {
+  const result = await gptText([{text:prompt}],{type:"OBJECT",properties:{text:{type:"STRING"}}},signal);
+  if (typeof result?.text !== "string") throw Error("GPT 未返回文字，请重试");
+  return result.text;
 }
-async function google(
-  parts: unknown[],
-  config: object,
-  model: string,
-  signal: AbortSignal,
-) {
-  let key: string;
-  try {
-    key = await credential();
-  } catch {
-    throw Error("尚未配置生成服务，请设置 GOOGLE_API_KEY 后重新启动演示");
-  }
-  if (!key) throw Error("生成服务密钥为空，请配置后重试");
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts }],
-        generationConfig: config,
-      }),
-      signal,
-    },
-  );
-  if (!response.ok)
-    throw Error(
-      `生成服务请求失败（${response.status}），请检查模型权限、配额或稍后重试`,
-    );
-  const data: any = await response.json();
-  const candidate = data.candidates?.[0];
-  if (candidate?.finishReason !== "STOP")
-    throw Error("生成未完整结束，请调整请求或减少材料后重试");
-  return candidate.content?.parts?.filter((p: any) => !p.thought) || [];
-}
-const models: DemoModels = {
-  text: Object.assign(
-    async (parts: unknown[], schema: unknown, signal: AbortSignal) => {
-      const result = await google(
-        parts,
-        {
-          responseMimeType: "application/json",
-          responseSchema: schema,
-          maxOutputTokens: 16384,
-        },
-        textModel,
-        signal,
-      );
-      try {
-        return JSON.parse(
-          result
-            .filter((p: any) => p.text)
-            .map((p: any) => p.text)
-            .join(""),
-        );
-      } catch {
-        throw Error("模型返回的内容不完整，请重试");
-      }
-    },
-    { model: textModel },
-  ),
-  imageName: imageModel,
-  image: async (parts, signal) => {
-    const result = await google(
-      parts,
-      { responseModalities: ["TEXT", "IMAGE"] },
-      imageModel,
-      signal,
-    );
-    const image = result.find((p: any) =>
-      p.inlineData?.mimeType?.startsWith("image/"),
-    )?.inlineData;
-    if (!image) throw Error("模型未生成图片，请调整描述后重试");
-    return { mime: image.mimeType, data: image.data };
-  },
-};
-const workModels: DemoModels = { ...models, text:gptText };
 const requests = new Set<string>();
 let active = 0;
 let activeCaptureChild: ReturnType<typeof execFile> | null = null;
@@ -315,7 +230,7 @@ export function workbuddyDemoMiddleware(
       throw Error("只允许当前演示页面同源访问");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
-    if (!hosted && process.platform === "darwin" && req.method === "POST" && path === "/api/workbuddy-demo/slide-flow") {
+    if (req.method === "POST" && path === "/api/workbuddy-demo/slide-flow") {
       if (active >= 2) throw Error("请稍后再试");
       active++;
       try { await scanFlow(req,res); } finally { active--; }
@@ -330,7 +245,8 @@ export function workbuddyDemoMiddleware(
         JSON.stringify({
           configured: !!await openAIKey(),
           textModel: gptModel(),
-          decisionModel,
+          decisionModel: decisionModel(),
+          liveModel,
           imageModel,
         }),
       );
@@ -546,7 +462,7 @@ export function workbuddyDemoMiddleware(
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),145000);
       res.on("close",()=>controller.abort());
       try{
-        const result=await composePoster(body,models,controller.signal);
+        const result=await composePoster(body,workModels,controller.signal);
         res.setHeader("Content-Type","application/json");
         res.end(JSON.stringify(result));
       }finally{clearTimeout(timer);active--;}
@@ -570,8 +486,7 @@ export function workbuddyDemoMiddleware(
           "依据提供的海报对象摘要给出具体建议。你只能阅读文字摘要，无法更改海报或检查像素，不声称已编辑。",
           JSON.stringify({海报: input.objects, 最近对话: input.history, 当前问题: input.question}),
         ].join("\n");
-        const parts = await google([{ text: prompt }], { maxOutputTokens: 4096 }, textModel, controller.signal);
-        const answer = parts.map((part: {text?: string}) => part.text ?? "").join("").trim();
+        const answer = (await prose(prompt,controller.signal)).trim();
         if (!answer) throw Error("没有收到回答，请重试");
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify({ answer }));
@@ -602,18 +517,12 @@ export function workbuddyDemoMiddleware(
           "Retain gentle directional light, tonal depth and material highlights; no uniform solid fill.",
           "Leave gently illuminated quiet areas for dark lettering at upper left and lower center, and for a computer at center right.",
         ].join(" ");
-        const parts = await google(
+        const image = await gptImage(
           [{ inlineData: { mimeType: "image/jpeg", data: plate.toString("base64") } }, { text: instructions }],
-          { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "3:4" } },
-          imageModel,
-          controller.signal,
+          controller.signal, "1024x1536",
         );
-        const image = parts.find((part: { inlineData?: { mimeType: string } }) =>
-          part.inlineData?.mimeType?.startsWith("image/"),
-        )?.inlineData;
-        if (!image?.data) throw Error("生成服务没有返回背景图片");
         res.setHeader("Content-Type", "application/json");
-        res.end(JSON.stringify({ mime: image.mimeType, data: image.data }));
+        res.end(JSON.stringify(image));
       } finally {
         active--;
         clearTimeout(timer);
@@ -633,8 +542,7 @@ export function workbuddyDemoMiddleware(
         const result = await polishDemo(input, async (prompt, signal) => {
           requests.add('polish:' + input.id);
           if(requests.size>1000) requests.delete(requests.values().next().value!);
-          const parts = await google([{text:prompt}], {maxOutputTokens:8192}, textModel, signal);
-          return parts.map((p: {text?:string}) => p.text || '').join('');
+          return prose(prompt,signal);
         }, controller.signal);
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify(result));

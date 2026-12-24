@@ -1,4 +1,5 @@
 import { useState, useLayoutEffect, type RefObject } from "react";
+import { contentBounds, contentRects, placeMouseChip } from "./canvasPlacement";
 
 type Bounds = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
 
@@ -75,6 +76,7 @@ export function useObjectPanel(
 ) {
   const [pos, setPos] = useState<{
     left: number; top: number; width: number; maxHeight: number; compact?: boolean; alignEnd?: boolean;
+    transform?: string; flexDirection?: "column-reverse"; offset?: number;
   }>({
     left: 8,
     top: 8,
@@ -96,7 +98,10 @@ export function useObjectPanel(
     // opening bounds relative to the slide so the slider stays under the pointer.
     const members = groupTargets?.length ? Array.from(host.querySelectorAll<HTMLElement>("[data-slide-object]"))
       .filter(node => groupTargets.some(key => key.endsWith("/" + node.dataset.slideObject))) : [];
-    const bounds = () => members.reduce<Bounds>((box,node) => {
+    const mouseRow = workspace && fitPanel && !centered && !historyAnchor && target !== "background"
+      && window.matchMedia("(any-pointer: fine)").matches && popup.querySelector(".pe-object-chip-anchor")
+      ? popup.querySelector<HTMLElement>(".pe-object-chip-row") : null;
+    const bounds = () => mouseRow ? contentBounds([anchor,...members]) : members.reduce<Bounds>((box,node) => {
       const rect = node.getBoundingClientRect();
       return {left:Math.min(box.left,rect.left), top:Math.min(box.top,rect.top),
         right:Math.max(box.right,rect.right), bottom:Math.max(box.bottom,rect.bottom)};
@@ -125,6 +130,16 @@ export function useObjectPanel(
       } : bounds();
       const right = target === "background" ? canvas.right : box.right;
       const rightSpace = Math.floor(area.right - right - 16);
+      if (mouseRow && area.width > 16 && area.height > 16) {
+        const point = spot && {x: canvas.left + spot.x * canvas.width, y: canvas.top + spot.y * canvas.height};
+        const lines = Array.from(host!.querySelectorAll<HTMLElement>(".ld-text[data-slide-object]"))
+          .filter(node => node !== anchor && !members.includes(node) && !node.hasAttribute("data-transparent"))
+          .flatMap(contentRects);
+        const body = popup!.querySelector(".pe-widget-body");
+        setPos(placeMouseChip(area, box, Math.min(preferredWidth, area.width - 16),
+          mouseRow.getBoundingClientRect(), body?.scrollHeight ?? 0, lines, steps?.getBoundingClientRect(), point));
+        return;
+      }
       // A closed chip can be much narrower than its panel. Measure the visible
       // row so placing it on the left does not reserve an entire widget width.
       const row = fitPanel && layoutKey==="false" && !centered
@@ -159,6 +174,18 @@ export function useObjectPanel(
           : popup!.scrollHeight || 240,
         floor - area.top - 12,
       );
+      // The page map and history occupy opposite sides of a mini-program canvas.
+      // Dock the color widget in the free gutter, leaving the page visible.
+      if (target === "background" && host!.querySelector('[data-platform="mini"]') &&
+          body?.querySelector(".ic-agent-color-body")) {
+        const gutter = Math.floor(canvas.left - area.left - 20);
+        if (gutter >= 240) {
+          const w = Math.min(width, gutter);
+          const top = Math.max(area.top + 8, Math.min(floor - height, canvas.top + (canvas.height - height) / 2));
+          setPos({left:canvas.left - w - 12, top, width:w, alignEnd:true, maxHeight:floor - top});
+          return;
+        }
+      }
       if (fitPanel && target !== "background") {
         const point = spot && {x: canvas.left + spot.x * canvas.width, y: canvas.top + spot.y * canvas.height};
         // A full-width heading leaves no room on either side. Keep the next

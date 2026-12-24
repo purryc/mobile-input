@@ -1,6 +1,26 @@
+# Xiaoyi Work · model-only Live Edit
+
+- Supersedes local voice shortcuts. For slides, prototypes and documents send every submitted spoken or typed edit and its object context through one structured model contract. Never route by a local intent hint, reparse a model response as speech, or substitute an offline edit. Keep pointer binding, speech timing, capability/version validation, material confirmation, execution and undo in the client. Keep generation and speech transport independent. OpenAI only. Use GPT Live 1.2 for canvas dictation, GPT-6 Luna for the first structured decision on every submitted edit, and GPT-6.3 Astra for model-requested deep reasoning, writing and generation. No local model endpoint, offline intent fallback or native hint. Use OpenAI for auxiliary image and polish requests. Only analyze confirmed material. Keep test doubles isolated in tests.
+- Preserve existing edits. Update service contracts and browser regressions using explicit model fixtures, distinguish real model and microphone coverage. Local work only.
+
+# Xiaoyi Work · Live Edit response time
+
+- For PPT and prototype voice edits, reuse the existing object resolver and executor directly for unambiguous, complete commands. Keep semantic routing for descriptive targets, rewrites and ambiguous requests. Preserve scoped history, confirmations, corrections, speech target locking and interruption handling. Avoid simulated processing delays for voice. Do not change home dictation or typed command routing.
+- Measure from the last simulated transcript delta to canvas change and identify real service calls separately from microphone tests. Keep the performance pass local.
+
+# 小艺Work Live Mode · PPT and mini-program walkthrough
+
+- For directional qualitative edits, apply a small relative change first and keep the resulting parameter available in the existing collapsed widget for refinement. This supersedes the earlier opacity rule. A property name alone still opens an entry without applying a value. Respect explicit values, negations, scope, undo and blank-click dismissal.
+- Use the existing ScreenCaptureWidget for mini-program image crops and button motion references. Apply only confirmed captures to the original target. Keep processing local, document the source used for recordings and distinguish supported effects from general video interpretation. Keep V8 scripts and evidence under artifacts/workbuddy-demo/poster/live-deck-five-v8-* and deliver versioned media in Demo. No publication.
+
 # Xiaoyi Work · Haidilao mini-program sample
 
 - Keep a ready-to-edit Haidilao ordering prototype next to the prompt and PPT samples. Reuse the declarative mini-program canvas, sitemap, Live controls and isolated preview. No live orders, external data or generation on opening. Preserve personal drafts, seed the sample once, restore edits on reload and reset it only on demo cleanup.
+
+# Xiaoyi Work · mouse placement for canvas chips
+
+- In the desktop PPT and prototype editors, place the chip 6 CSS px from visible text runs or the rendered object. Reserve the actual widget width before opening. Prefer the right, then the left. Keep 8 px inside the workspace and 8 px between chip and panel. Open downward when it fits, otherwise upward. Protect the target and step list, allow limited-height scrolling in tight layouts, and keep the chip stationary through open, close and slider preview.
+- Use a local 8 px occupancy grid for nearby content avoidance with exact checks for bounds, selection and history. Keep the grid out of the visible product. No arbitrary weighted score. Preserve centered scanner, step-history, background and non-mouse behavior. Validate actual collapsed/open geometry, narrow layouts, resizing, undo and existing interactions in the browser. Local changes only.
 
 # Xiaoyi Work · Live color feedback and plain-language rewrites
 

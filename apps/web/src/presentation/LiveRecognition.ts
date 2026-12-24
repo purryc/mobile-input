@@ -3,8 +3,16 @@ import type {
   RecognitionResult,
 } from "../../../../packages/core/workbuddy-demo-speech";
 
-// GPT Live deltas are append-only. The existing ArtifactVoice owns command
-// boundaries and target binding, including the 800ms pause and Space release.
+// GPT Live deltas are append-only and have no final-turn event. Active speech
+// resets this timer. Leave extra room for a trailing clause or dictated copy.
+export function livePauseMs(pending: string, quietFor = 0) {
+  const text = pending.trim();
+  // The local meter often goes quiet before the last network fragment.
+  // Count that silence once, with a short grace period for adjacent deltas.
+  if (/[。！？!?]$|(?<!\d)\.$/.test(text)) return Math.max(100, 300 - quietFor);
+  return Math.max(250, (quietFor ? 800 : 1300) - quietFor);
+}
+
 export class LiveRecognition implements RecognitionEngine {
   readonly stopTimeoutMs = 30000;
   lang = "zh-CN";

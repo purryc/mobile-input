@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const controlsAssets = resolve(dirname(require.resolve("@mobile-input/controls")), "../public");
 const output = resolve("artifacts/workbuddy-demo/dist");
 // Read server configuration only. No VITE_ variable contains a credential.
-const serverKeys = ["OPENAI_API_KEY", "WORKBUDDY_OPENAI_KEY_SHA256", "WORKBUDDY_OPENAI_KEY_FILE", "WORKBUDDY_GPT_MODEL"];
+const serverKeys = ["OPENAI_API_KEY", "WORKBUDDY_OPENAI_KEY_SHA256", "WORKBUDDY_OPENAI_KEY_FILE"];
 const local = loadEnv("development", process.cwd(), serverKeys);
 for (const k of serverKeys)
   if (local[k] !== undefined) process.env[k] ??= local[k];

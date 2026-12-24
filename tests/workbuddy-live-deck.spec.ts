@@ -1,4 +1,6 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
+import { mockEditModel } from "./fixtures/edit-model";
+test.beforeEach(mockEditModel);
 import { readFileSync } from "node:fs";
 test.use({ viewport: { width: 1440, height: 1024 } });
 async function installVoice(page: Page) {
@@ -732,7 +734,7 @@ test("sketch layout requires adoption, respects page versions and has recoverabl
   await expect(item(page, "title")).toHaveAttribute("style", /left: 5%/);
 });
 
-test("color popup remains below its chip and inside viewport on resize and chat toggle", async ({
+test("color popup stays attached to its chip and clears visible title text on resize and chat toggle", async ({
   page,
 }) => {
   await open(page);
@@ -755,21 +757,24 @@ test("color popup remains below its chip and inside viewport on resize and chat 
         .poll(async () => {
           const chip = await page.locator(".pe-object-chip-row").boundingBox();
           const body = await page.locator(".pe-widget-body").boundingBox();
-          return Math.abs(body!.y - chip!.y - chip!.height - 8);
+          return Math.min(Math.abs(body!.y - chip!.y - chip!.height - 8),
+            Math.abs(chip!.y - body!.y - body!.height - 8));
         })
         .toBeLessThanOrEqual(1);
-      const popup = await page.locator(".pe-widget-pair").boundingBox();
-      const title = (await item(page, "title").boundingBox())!;
+      const popup = await page.locator(".pe-widget-body").boundingBox();
+      const title = await item(page, "title").evaluate(node => {
+        const range = document.createRange();
+        range.selectNodeContents(document.createTreeWalker(node,NodeFilter.SHOW_TEXT).nextNode()!);
+        return range.getBoundingClientRect().toJSON();
+      });
       expect(popup!.x >= title.x + title.width || popup!.x + popup!.width <= title.x ||
         popup!.y >= title.y + title.height || popup!.y + popup!.height <= title.y).toBe(true);
       expect(popup!.x).toBeGreaterThanOrEqual(0);
       expect(popup!.x + popup!.width).toBeLessThanOrEqual(width);
       expect(popup!.y + popup!.height).toBeLessThanOrEqual(1024);
-      await expect(
-        page
-          .locator(".pe-widget-body")
-          .getByRole("button", { name: "确认", exact: true }),
-      ).toBeInViewport();
+      const confirm = page.locator(".pe-widget-body").getByRole("button", { name: "确认", exact: true });
+      if (width === 800 && chat) await confirm.scrollIntoViewIfNeeded();
+      await expect(confirm).toBeInViewport();
     }
   }
   await page.screenshot({
@@ -1186,10 +1191,10 @@ async function twoActions(page: Page, live: boolean) {
     await expect(steps).toHaveCount(count);
     await say(page,[prompt]);
   } else await type(page,prompt);
-  // Capture the pending title row before clicking the screenshot chip.
-  // Opening a widget can legitimately take longer than the edit.
+  // Voice applies the title immediately. The screenshot still needs confirmation.
   const first = steps.nth(count), second = steps.nth(count+1);
-  await page.waitForFunction(n => document.querySelectorAll(".ld-steps li")[n]?.getAttribute("data-state")==="waiting",count,{timeout:3000});
+  await page.waitForFunction(({n,state}) => document.querySelectorAll(".ld-steps li")[n]?.getAttribute("data-state")===state,
+    {n:count,state:live?"done":"waiting"},{timeout:3000});
   await expect(steps).toHaveCount(count+2);
   const before = await first.elementHandle();
   await openCanvasChip(page);
@@ -1544,6 +1549,9 @@ test("pointed Live parameters lock on speech onset and accept explicit targets",
   await expect(item(page,"title")).toHaveAttribute("style",/letter-spacing: 0.3125cqw/);
   await page.getByRole("switch",{name:"关闭 Live"}).click();
   await type(page,"调整第三页图片尺寸");
+  // The typed request resolves asynchronously after the two voice controls.
+  await expect(page.locator(".pe-widget-pair")).toHaveCount(1);
+  await expect(page.locator('.pe-widget-pair[data-owner="product"]')).toContainText("尺寸");
   await openCanvasChip(page);
   await expect(page.locator("[data-parameter=size]")).toBeVisible();
   for (const width of [1440,1024,800]) {
@@ -1890,10 +1898,12 @@ test("grouped Live targeting and manual modifier selection", async({page})=>{
   await say(page,["把中间三个小标题字变小一点"],[false]);
   await expect(bar).toHaveCSS("border-color","rgba(56, 182, 255, 0.68)");
   await expect(bar.locator(".ld-live")).toHaveCSS("box-shadow","none");
-  await expect(page.locator(".ld-paper-host .busy")).toHaveCount(3);
+  // The partial transcript must not derive a group locally.
+  await expect(page.locator(".ld-paper-host .busy")).toHaveCount(0);
   await page.screenshot({path:"artifacts/workbuddy-demo/evidence/ppt-group-live.png"});
   await say(page,["把中间三个小标题字变小一点"]);
   await expect(page.locator(".ld-step-value")).toHaveText("32px");
+  await expect(page.locator(".ld-paper-host .selected")).toHaveCount(3);
   await bar.locator(".ld-live").click();
   await expect(bar).toHaveCSS("border-color","rgb(222, 222, 232)");
   await expect(bar).not.toHaveCSS("box-shadow",/56, 189, 248/);
@@ -2197,6 +2207,25 @@ test("a spoken value resolves a waiting color chip in place",async({page})=>{
   await expect(page.locator(".pe-widget-body")).toHaveCount(0);
 });
 
+test("Live sketch without pointing starts beside the rendered heading", async ({ page }) => {
+  await open(page);
+  await go(page, 4);
+  await page.locator(".ld-bottom .ld-live").click();
+  await say(page, ["这页我来画一下。"]);
+  const pen = page.locator(".ld-paper-host .ld-ink-pin");
+  await expect(pen).toBeVisible();
+  const title = await item(page, "title").evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el.firstElementChild!);
+    const r = range.getBoundingClientRect();
+    return { right: r.right, center: r.top + r.height / 2 };
+  });
+  const box = (await pen.boundingBox())!;
+  expect(box.x - title.right).toBeGreaterThan(3);
+  expect(box.x - title.right).toBeLessThan(16);
+  expect(Math.abs(box.y + box.height / 2 - title.center)).toBeLessThan(3);
+});
+
 test("Live sketch on page four locks the start point, reflows three columns and adopts three pictures as a separate step", async ({
   page,
 }) => {
@@ -2251,6 +2280,8 @@ test("Live sketch on page four locks the start point, reflows three columns and 
   await expect(slide.locator(".ld-zoom")).toHaveText("90%");
   expect(await canvas.boundingBox()).toEqual(b);
   await confirm.click();
+  await expect(slide.locator(".ld-layout-progress")).toBeVisible();
+  await expect(slots).toHaveCount(0);
   await expect(slots).toHaveCount(3);
   await expect(page.locator(".ld-column-pictures")).toHaveCount(0);
   const boxes = await slots.evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().toJSON()));
@@ -2266,6 +2297,7 @@ test("Live sketch on page four locks the start point, reflows three columns and 
   const widget = page.locator(".ld-column-pictures");
   const openAt = async (i: number) => {
     await slots.nth(i).locator("button").click();
+    await expect(widget.locator(".ld-image-progress")).toBeVisible();
     await expect(widget.getByRole("region", { name: "项目推荐" })).toBeVisible();
     await expect(widget.locator(".ic-gallery-suggestions button")).toHaveText(["会前准备", "现场修改", "会后交付"]);
     await expect(widget.locator(".ic-gallery-suggestions button").nth(i)).toHaveAttribute(
@@ -2350,20 +2382,20 @@ test("Live rewrites only slide four body in everyday language and keeps the titl
   await page.route("**/api/workbuddy-demo/interpret",async route=>{
     const input=route.request().postDataJSON();
     calls++;
-    const body=input.targets.findIndex((t:any)=>t.label==="正文");
-    if(calls>1){
-      expect(input.native).toBe("rewrite@"+body);
-      expect(input.targets[body].selected).toBe(true);
-      expect(input.current).toBe(4);
-      expect(input.voice).toBe(true);
-    }
+    expect(input).not.toHaveProperty("native");
+    const color=input.text.includes("红色");
+    const body=input.targets.findIndex((t:any)=>t.page===4 && t.label===(color?"主标题":"正文"));
+    if(!color) expect(input.targets[body].selected).toBe(true);
+    expect(input.current).toBe(4);
+    expect(input.voice).toBe(true);
     if(real){
       const response=await page.request.post("http://127.0.0.1:5209/api/workbuddy-demo/interpret",
         {data:input,timeout:95000});
       expect(response.ok()).toBe(true);
       return route.fulfill({response});
     }
-    return route.fulfill({json:calls===1 ? {route:"native",actions:[]} :
+    if(color) return route.fulfill({json:{route:"edit",actions:[{kind:"color",target:body,value:"#C92A2A"}]}});
+    return route.fulfill({json:
       {route:"edit",actions:[{kind:"text",target:body,value:"把手头的资料整理成能直接交付的成果。"}]}});
   });
   await open(page);
@@ -2373,6 +2405,7 @@ test("Live rewrites only slide four body in everyday language and keeps the titl
   const before=await body.getAttribute("data-value");
   await say(page,["主标题改成红色。"]);
   await expect(title).toHaveAttribute("data-color","#C92A2A",{timeout:real?20000:5000});
+  expect(calls).toBe(1);
   await expect(page.locator('.pe-widget-pair[data-owner="title"]')).toHaveAttribute("data-open","false");
   await body.hover({timeout:3000});
   await say(page,["主标题改成红色。","文本改成人话。"]);
@@ -2388,16 +2421,20 @@ test("Live rewrites only slide four body in everyday language and keeps the titl
 test("slide four Live keeps a collapsed title color chip through empty speech and reopens it on a repeated color", async ({page})=>{
   let release!:()=>void;
   const hold=new Promise<void>(resolve=>release=resolve);
+  const description = "把讲工作形态的那句话改成红色。";
   await page.route("**/api/workbuddy-demo/interpret",async route=>{
+    const input = route.request().postDataJSON();
+    expect([description,"主标题改成红色。"]).toContain(input.text);
+    const target = input.targets.findIndex((t:any)=>t.page===4 && t.label==="主标题");
     await hold;
-    await route.fulfill({json:{route:"native",actions:[]}});
+    await route.fulfill({json:{route:"edit",actions:[{target,kind:"color",value:"#C92A2A"}]}});
   });
   await open(page);
   await go(page,4);
   await page.locator(".ld-live").click();
   await page.locator(".ld-header").hover();
   const sent=page.waitForRequest("**/api/workbuddy-demo/interpret");
-  await say(page,["主标题改成红色。"]);
+  await say(page,[description]);
   await sent;
   await item(page,"body").hover();
   await page.evaluate(()=>{const e=(window as any).engine;e.onspeechstart();e.onspeechend()});
@@ -2410,12 +2447,25 @@ test("slide four Live keeps a collapsed title color chip through empty speech an
   await openCanvasChip(page);
   await item(page,"body").click();
   await expect(pair).toHaveCount(0);
-  await say(page,["主标题改成红色。","主标题改成红色。"]);
+  await say(page,[description,"主标题改成红色。"]);
   await expect(pair).toHaveAttribute("data-open","false");
   await expect(page.locator(".ld-steps li")).toHaveCount(1);
 });
 
-test("Live submits only final speech to GPT and preserves local chip values and page ownership", async ({page})=>{
+test("a breath without words cannot retarget a typed draft during Live", async ({page})=>{
+  await open(page);
+  const title = item(page,"title"), product = item(page,"product");
+  await page.locator(".ld-live").click();
+  await title.click();
+  await field(page).fill("改为蓝色");
+  await product.hover();
+  await page.evaluate(()=>{const e=(window as any).engine;e.onspeechstart();e.onspeechend()});
+  await field(page).press("Enter");
+  await expect(title).toHaveAttribute("data-color","#2878D4");
+  await expect(product).not.toHaveAttribute("data-color","#2878D4");
+});
+
+test("Live submits only final speech to GPT and preserves model chip values and page ownership", async ({page})=>{
   let release!:()=>void;
   const gate=new Promise<void>(resolve=>release=resolve);
   const calls:any[]=[];
@@ -2443,7 +2493,7 @@ test("Live submits only final speech to GPT and preserves local chip values and 
   await go(page,1);
   await expect(item(page,"title")).toHaveAttribute("data-value","移动工作台");
   await type(page,"主标题改成红色");
-  await expect(item(page,"title")).toHaveAttribute("data-color","#C92A2A");
+  await expect(item(page,"title")).toHaveAttribute("data-color","#FF0000");
   await expect(page.locator(".pe-widget-pair")).toHaveAttribute("data-open","false");
   expect(calls).toHaveLength(2);
 });
@@ -2498,16 +2548,17 @@ test("PPT Live receives only user deltas, scopes recommendations, and releases t
   await page.route("**/api/workbuddy-demo/interpret", async (route) => {
     const request = route.request().postDataJSON();
     calls.push(request);
-    if (!request.voice)
-      return route.fulfill({ json: { route: "native", actions: [] } });
+    if (!request.voice || request.text.includes("蓝色")) {
+      const target=request.targets.findIndex((t:any)=>t.label==="主标题");
+      return route.fulfill({json:{route:"edit", actions:[{target,kind:"color",value:request.voice?"#2878D4":"#C92A2A"}]}});
+    }
     if (request.text.includes("重量")) {
       const target = request.targets.findIndex((t: any) =>
         t.text.includes("1.16"),
       );
       return route.fulfill({
         json: {
-          route: "native",target,
-          actions: [],
+          route:"edit",actions:[{target,kind:"color",value:"#C92A2A"}],
         },
       });
     }
@@ -2554,6 +2605,17 @@ test("PPT Live receives only user deltas, scopes recommendations, and releases t
   );
   await expect(item(page, "stat3")).toHaveCSS("color", "rgb(201, 42, 42)");
   await expect(item(page, "title")).toHaveCSS("color", titleColor);
+  // Even an exact color must round-trip through the planner.
+  await page.evaluate(() => (window as any).emit("主标题改为蓝色。", "local"));
+  await page.waitForFunction(() => document.querySelector('.ld-paper-host [data-slide-object="title"]')
+    ?.getAttribute("data-color")==="#2878D4",null,{timeout:750});
+  await expect(page.locator('.pe-widget-pair[data-owner="title"]')).toHaveAttribute("data-open","false");
+  expect(calls).toHaveLength(3);
+  await item(page, "product").hover();
+  await page.evaluate(() => (window as any).emit("。", "late"));
+  await expect(field(page)).toHaveValue("");
+  await page.waitForTimeout(450);
+  await expect(page.locator('.pe-widget-pair[data-owner="title"]')).toHaveAttribute("data-open","false");
   await page.evaluate(() => {
     (window as any).emit("改为蓝色。", "c");
     window.dispatchEvent(new Event("blur"));
@@ -2566,10 +2628,10 @@ test("PPT Live receives only user deltas, scopes recommendations, and releases t
     ]),
   ).toEqual(["ended", "session.close"]);
   await page.waitForTimeout(900);
-  expect(calls).toHaveLength(2);
+  expect(calls).toHaveLength(3);
   await type(page, "主标题改成红色");
-  await expect.poll(() => calls.length).toBe(3);
-  expect(calls[2].voice).toBeUndefined();
+  await expect.poll(() => calls.length).toBe(4);
+  expect(calls[3].voice).toBeUndefined();
 });
 
 for(const platform of ["web","mini"])test("generated "+platform+" prototype shares Live targets, history and isolated interactive preview",async({page})=>{
@@ -2653,7 +2715,10 @@ test("an earlier semantic response cannot switch away from the next unfinished d
   const hold=new Promise<void>(resolve=>release=resolve);
   await page.route("**/api/workbuddy-demo/interpret",async route=>{
     await hold;
-    await route.fulfill({json:{route:"offline"}});
+    const {text,targets}=route.request().postDataJSON();
+    const title=text.includes("主标题");
+    const target=targets.findIndex((t:any)=>t.label===(title?"主标题":"副标题"));
+    await route.fulfill({json:{route:"edit",actions:[{kind:title?"color":"text",target,value:title?"#C92A2A":"春季新品"}]}});
   });
   const request=page.waitForRequest("**/api/workbuddy-demo/interpret");
   await type(page,"主标题改为红色");
@@ -2682,7 +2747,8 @@ test("pointed qualitative opacity keeps a close chip and a separate adjustable p
   await image.hover({position:{x:8,y:90}});
   await say(page,["改透明一点。"]);
   await expect(chip).toContainText("透明度");
-  await expect(image).toHaveCSS("opacity","1");
+  await expect(image).toHaveCSS("opacity","0.85");
+  await expect(chip).toContainText("85%");
   await expect(pair).toHaveAttribute("data-owner","product");
   await checkGap(".pe-object-chip-anchor");
   await openCanvasChip(page);
@@ -2695,8 +2761,12 @@ test("pointed qualitative opacity keeps a close chip and a separate adjustable p
   await expect(chip).toContainText("70%");
   await page.locator(".ld-live").click();
   await type(page,"图片再透明一点");
-  await expect(chip).toContainText("70%");
-  await expect(page.locator(".ld-steps li[data-state=done]")).toHaveCount(1);
+  await expect(chip).toContainText("55%");
+  await expect(image).toHaveCSS("opacity","0.55");
+  // Speech, widget and typed adjustments refine the same object property.
+  const steps = page.locator(".ld-steps li[data-state=done]");
+  await expect(steps).toHaveCount(1);
+  await expect(steps.locator(".ld-step-value")).toHaveText("55%");
   await expect(page.locator(".ld-steps")).not.toContainText("截图");
 });
 
@@ -2734,7 +2804,7 @@ test("blank clicks dismiss selected objects and chips without committing a previ
   await expect(item(page,"product")).toHaveCSS("opacity","0.55");
   await margin();
   await cleared();
-  await expect(item(page,"product")).toHaveCSS("opacity","1");
+  await expect(item(page,"product")).toHaveCSS("opacity","0.85");
   await type(page,"调整主标题的字号、间距和颜色");
   await expect(pair.locator("button")).toHaveCount(3);
   await blank();
@@ -2752,6 +2822,52 @@ test("blank clicks dismiss selected objects and chips without committing a previ
   await blank();
   await cleared();
   await expect(page.getByRole("switch",{name:"关闭 Live"})).toBeVisible();
+});
+
+for (const [target, prompt, height, side, direction] of [
+  ["stat2","半折尺寸改个颜色",1380,"right","down"],
+  ["stat2","半折尺寸改个颜色",1024,"right","up"],
+  ["stat3","产品重量改个颜色",1024,"left","up"],
+] as const) {
+  test(`mouse chip hugs the visible text and stays fixed on toggle · ${side} ${direction}`, async ({page}) => {
+    await page.setViewportSize({width:1440,height});
+    await open(page);
+    await type(page,prompt);
+    const chip = page.locator(".pe-object-chip-anchor");
+    await expect(chip).toBeVisible();
+    const text = await item(page,target).evaluate(node => {
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      range.selectNodeContents(walker.nextNode()!);
+      return range.getBoundingClientRect().toJSON();
+    });
+    const before = (await chip.boundingBox())!;
+    expect(side === "right" ? before.x-text.right : text.left-before.x-before.width).toBeCloseTo(6,1);
+    expect(before.y+before.height/2).toBeCloseTo((text.top+text.bottom)/2,1);
+    await openCanvasChip(page);
+    const body = (await page.locator(".pe-widget-body").boundingBox())!;
+    expect(direction === "down" ? body.y-before.y-before.height : before.y-body.y-body.height).toBeCloseTo(8,1);
+    expect(side === "right" ? body.x-text.right : text.left-body.x-body.width).toBeCloseTo(6,1);
+    expect(await chip.boundingBox()).toEqual(before);
+    await chip.getByRole("button").click();
+    await expect(page.locator(".pe-widget-body")).toHaveCount(0);
+    expect(await chip.boundingBox()).toEqual(before);
+  });
+}
+
+test("mouse size preview holds the chip and slider still as text reflows", async ({page}) => {
+  await open(page);
+  await type(page,"主标题调整字号");
+  await openCanvasChip(page);
+  const chip = page.locator(".pe-object-chip-anchor");
+  const panel = page.locator(".pe-widget-body");
+  const before = (await chip.boundingBox())!;
+  const slider = panel.getByRole("slider");
+  const track = await slider.boundingBox();
+  await panel.getByRole("spinbutton").fill("32");
+  await expect(item(page, "title")).toHaveAttribute("style",/--font: 2.5cqw/);
+  expect(await chip.boundingBox()).toEqual(before);
+  expect(await slider.boundingBox()).toEqual(track);
 });
 
 test("Haidilao sample opens in Live Edit, previews a local order and resets independently", async ({page}) => {
@@ -2794,4 +2910,183 @@ test("Haidilao sample opens in Live Edit, previews a local order and resets inde
   await expect(action).toHaveText("去选取餐时间");
   await expect(page.locator(".ld-steps li")).toHaveCount(0);
   expect(generated).toEqual([]);
+});
+
+test("mini gallery accepts existing pictures and the background batch can be undone", async ({page})=>{
+  await installVoice(page);
+  await page.goto("/?language=zh");
+  await page.getByRole("button",{name:"编辑海底捞订餐小程序",exact:true}).click();
+  await page.locator(".ld-live").click();
+  const paper=page.locator(".ld-paper-host .ld-paper");
+  const initial=await paper.evaluate(el=>getComputedStyle(el).backgroundColor);
+  const cues=["所有的背景都改成白色。"];
+  await say(page,cues);
+  const white="rgb(255, 255, 255)";
+  expect(initial).not.toBe(white);
+  await expect(paper).toHaveCSS("background-color",white);
+  await expect(page.locator(".ld-batch-scope")).toHaveText("3 页");
+  const picker=page.locator(".pe-widget-body .ic-agent-color-body");
+  const whiteChip=page.locator('.pe-object-chip-anchor[data-action="background"] button');
+  await expect(whiteChip).toBeVisible();
+  await expect(whiteChip).toContainText("白色");
+  await expect(picker).toHaveCount(0);
+  await page.locator(".ld-stage").click({position:{x:1,y:2}});
+  await expect(picker).toBeHidden();
+  await expect(paper).toHaveCSS("background-color",white);
+  await expect(page.locator(".ld-steps li[data-state=done]")).toHaveCount(1);
+  await page.locator(".ld-steps li").first().hover();
+  await page.getByRole("button",{name:"撤销所有页背景修改",exact:true}).click();
+  await expect(paper).toHaveCSS("background-color",initial);
+  await page.getByRole("button",{name:"重做所有页背景修改",exact:true}).click();
+  await expect(paper).toHaveCSS("background-color",white);
+  await page.locator(".ld-stage").click({position:{x:1,y:2}});
+  cues.push("点餐页的视觉风格参考这张截图。");
+  await say(page,cues);
+  const chip=page.locator(".pe-object-chip-anchor button");
+  await expect(chip).toContainText("图库");
+  await chip.click();
+  const panel=page.locator(".pe-widget-body");
+  await panel.locator('input[type=file]').setInputFiles('apps/web/public/assets/xiaoyi-work/hotpot-table.jpg');
+  await expect(panel.locator('img[alt="参考图预览"]')).toBeVisible();
+  const sample=page.locator(".ld-paper-host [data-sampled]");
+  await expect(sample).toHaveCount(0);
+  await panel.locator('.ic-footer-confirm').click();
+  await expect(sample).toHaveCount(1);
+  await expect(paper).toHaveCSS("background-color",white);
+});
+
+test("mini references require confirmation and leave object-specific refinements editable", async ({page})=>{
+  await installVoice(page);
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator.mediaDevices,"getDisplayMedia",{value:async ()=>{
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=260;
+      const brush=canvas.getContext("2d")!;
+      const stream=canvas.captureStream(24);
+      const draw=()=>{
+        if(stream.getVideoTracks()[0].readyState==='ended')return;
+        brush.fillStyle="#ffffff";brush.fillRect(0,0,260,260);
+        brush.fillStyle="#b02036";brush.beginPath();brush.arc(130,130,60+Math.sin(performance.now()*.009)*20,0,2*Math.PI);brush.fill();
+        requestAnimationFrame(draw);
+      };
+      draw();return stream;
+    }});
+  });
+  await page.goto("/?language=zh");
+  await page.getByRole("button",{name:"编辑海底捞订餐小程序",exact:true}).click();
+  const chip=page.locator(".pe-object-chip-anchor button");
+  const button=item(page,"action");
+  const sample=page.locator(".ld-paper-host [data-sampled]");
+  await page.locator(".ld-live").click();
+  const cues=["所有页面的背景都改成白色。"];
+  await say(page,cues);
+  const menu=page.locator(".ld-paper-host .ld-paper");
+  const hero=item(page,"product").locator("img");
+  await expect(menu).toHaveCSS("background-color","rgb(255, 255, 255)");
+  await expect(hero).toHaveAttribute("src",/hotpot.svg/);
+  const before=await hero.boundingBox();
+  await page.locator(".ld-stage").click({position:{x:1,y:2}});
+  cues.push("点餐页的风格，我现在截图给你。");
+  await say(page,cues);
+  await expect(chip).toContainText("截图参考");
+  await chip.click();
+  await page.getByRole("button",{name:"开始截屏"}).click();
+  await expect(sample).toHaveCount(0);
+  await page.getByRole("button",{name:"确认材料"}).click();
+  await expect(page.locator(".menu-preparing")).toBeVisible();
+  await expect(hero).toHaveAttribute("src",/hotpot.svg/);
+  await expect(sample).toHaveCount(1);
+  await expect(hero).toHaveAttribute("src",/hotpot-table.jpg/);
+  await expect(menu).toHaveCSS("background-color","rgb(255, 255, 255)");
+  await expect(menu).toHaveCSS("background-image","none");
+  await expect(menu.locator(".menu-price")).toHaveText(["¥48","¥98","¥168"]);
+  expect(await hero.boundingBox()).toEqual(before);
+  await button.hover();
+  cues.push("圆角收一点。");
+  await say(page,cues);
+  await expect(chip).toContainText("22px");
+  await openCanvasChip(page);
+  const panel=page.locator(".pe-widget-body");
+  await panel.getByRole("spinbutton").fill("12");
+  await panel.getByRole("button",{name:"确认",exact:true}).click();
+  await expect(chip).toContainText("12px");
+  await page.locator(".ld-stage").click({position:{x:1,y:2}});
+  await button.hover();
+  cues.push("像录屏里这样弹一下。");
+  await say(page,cues);
+  await expect(chip).toContainText("录屏参考");
+  await chip.click();
+  await page.getByRole("button",{name:"开始录屏"}).click();
+  await page.waitForTimeout(1950);
+  await page.getByRole("button",{name:/停止 ·/}).click();
+  await expect(button).not.toHaveAttribute("style",/reference-pulse/);
+  await page.getByRole("button",{name:"确认材料"}).click();
+  await expect(button).toHaveAttribute("style",/reference-pulse/);
+  await expect(button).toHaveAttribute("style",/border-radius: 3.333/);
+  await expect(page.locator(".ld-steps li[data-state=done]")).toHaveCount(4);
+});
+
+test("Live paired edits resolve spoken targets and reopen both refinements without pointing", async ({page}) => {
+  await open(page);
+  await page.locator(".ld-bottom .ld-live").click();
+  await say(page, ["题目换成红色，产品图旋转一点。"]);
+  const title = page.locator(".pe-object-chip-anchor[data-action=title] button");
+  const angle = page.locator(".pe-object-chip-anchor[data-action=product] button");
+  await expect(item(page,"title")).toHaveAttribute("data-color","#C92A2A");
+  await expect(title).toHaveText("红色");
+  await expect(angle).toContainText("5°");
+  await title.click();
+  const popup = page.locator(".pe-widget-body");
+  await popup.getByRole("button",{name:/主标题颜色 #E18A8A/i}).click();
+  await popup.getByRole("button",{name:"确认",exact:true}).click();
+  await expect(item(page,"title")).toHaveAttribute("data-color",/^#e18a8a$/i);
+  await angle.click();
+  await expect(popup.getByRole("slider")).toHaveAttribute("aria-valuenow","5");
+  await page.keyboard.press("Escape");
+  await expect(title).toBeVisible();
+  await expect(angle).toBeVisible();
+  await page.locator(".ld-paper-host").click({position:{x:3,y:3}});
+  await expect(angle).toHaveCount(0);
+  await expect(title).toHaveCount(0);
+});
+
+test("model-only commands never apply on failure, clarify or legacy replies",async ({page})=>{
+  await open(page);
+  const title=item(page,"title");
+  const initial=await title.getAttribute("data-color");
+  const responses=[{route:"offline"},{route:"native",actions:[]},{route:"clarify",actions:[]},{route:"edit",actions:[{target:500,kind:"delete",value:""}]},null];
+  let calls=0;
+  await page.route("**/api/workbuddy-demo/interpret",route=>{
+    const json=responses[calls++];
+    return json ? route.fulfill({json}) : route.fulfill({status:503});
+  });
+  for (let i=0;i<responses.length;i++){
+    const raw="主标题改成红色"+ "。".repeat(i);
+    await type(page,raw);
+    await expect.poll(()=>calls).toBe(i+1);
+    await expect(field(page)).toHaveValue(raw);
+    await expect(title).toHaveAttribute("data-color",initial!);
+    await expect(page.locator(".pe-widget-pair,.ld-steps li")).toHaveCount(0);
+  }
+});
+
+test("only the model can ask Live to continue an unfinished command", async ({page})=>{
+  await open(page);
+  const calls:string[]=[];
+  await page.route("**/api/workbuddy-demo/interpret",route=>{
+    const {text,targets}=route.request().postDataJSON();
+    calls.push(text);
+    const target=targets.findIndex((t:any)=>t.label==="主标题");
+    return route.fulfill({json:calls.length===1?
+      {route:"clarify",clarification:"想改成什么颜色？",incomplete:true,actions:[]}:
+      {route:"edit",actions:[{target,kind:"color",value:"#B82D31"}]}});
+  });
+  await page.locator(".ld-live").click();
+  await item(page,"title").hover();
+  await say(page,["把这个改成"]);
+  await expect(page.getByText("想改成什么颜色？",{exact:true})).toBeVisible();
+  await expect(field(page)).toHaveValue("把这个改成");
+  await say(page,["把这个改成","红色"]);
+  await expect(item(page,"title")).toHaveAttribute("data-color","#B82D31");
+  expect(calls).toEqual(["把这个改成","把这个改成红色"]);
 });

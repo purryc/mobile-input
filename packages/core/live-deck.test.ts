@@ -1,15 +1,15 @@
+import { splitSlideActions, resolveSlideIntent, slideTargetMention } from "../../tests/fixtures/legacy-edit-fixture";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLiveDeck } from "../../apps/web/src/presentation/seed";
 import {
-  splitSlideActions, groupSlideChanges,
+  groupSlideChanges,
   appendBlankSlide,
   changeSlideObject,
   findOwner,
   titleOwners,
-  resolveSlideIntent,
   slideValue,
-  slideComponentType, slideTargetName, slideTargetMention,
+  slideComponentType, slideTargetName,
   type LiveDeck,
   undoSlideObject,
   deckSteps,
@@ -30,6 +30,20 @@ test("plain language is a rewrite instruction unless literal copy is specified",
   }
   assert.equal(parse("不要改成人话").plainRewrite,undefined);
   assert.equal(parse("主标题改成人话").key,"closing/title");
+});
+
+test("spoken 题目 targets the current title before a red shade is refined", () => {
+  const deck = createLiveDeck();
+  const raw = "题目换成红色。";
+  for (const fallback of ["cover/", "cover/product"]) {
+    const intent = resolveSlideIntent(raw, deck, fallback);
+    assert.equal(intent.key, "cover/title");
+    assert.equal(intent.kind, "color");
+    assert.equal(intent.value, "#C92A2A");
+  }
+  const title = findOwner(deck, "cover/title").object!;
+  assert.equal(slideTargetMention(raw, deck.pages[0], title), "题目");
+  assert.equal(resolveSlideIntent("副标题换成「题目」", deck, "cover/").key, "cover/subtitle");
 });
 
 test("five pages have stable independent objects and do not share histories", () => {
@@ -596,7 +610,7 @@ test("legacy color refinements display and undo together without rewriting store
   assert.deepEqual(slideValue(title(undoSlideObject(undone,key,1))),slideValue(title(deck)));
 });
 
-test("casual canvas controls resolve before replacement, without guessing opacity", () => {
+test("directional canvas edits apply a small step and bare controls remain unresolved", () => {
   const deck=createLiveDeck();
   for(const [phrase,kind] of [
     ["改透明一点","opacity"],["改成透明一点。","opacity"],["稍微透明些","opacity"],
@@ -606,8 +620,16 @@ test("casual canvas controls resolve before replacement, without guessing opacit
     const intent=resolveSlideIntent(phrase,deck,"cover/product");
     assert.equal(intent.key,"cover/product",phrase);
     assert.equal(intent.kind,kind,phrase);
-    assert.equal(intent.parameter,undefined,phrase);
+    const first: Record<string,number> = {opacity:85,"stroke-width":.5,"corner-radius":6};
+    assert.equal(intent.parameter,first[kind],phrase);
   }
+  const resolve = (s:string) => resolveSlideIntent(s,deck,"cover/product").parameter;
+  assert.equal(resolve("这个稍微旋转一下。"),5);
+  assert.equal(resolve("向左转一点"),355);
+  assert.equal(resolve("这个淡一点。"),85);
+  assert.equal(resolve("透明度"),undefined);
+  assert.equal(resolve("旋转角度"),undefined);
+  assert.equal(resolveSlideIntent("主标题的字靠得太近了。",deck,"cover/").parameter,2);
   for (const key of ["cover/title","cover/product","cover/background","features/icon2"])
     assert.equal(resolveSlideIntent("改透明一点",deck,key).kind,"opacity");
   assert.equal(resolveSlideIntent("不要改透明一点",deck,"cover/product").kind,"wait");
@@ -615,4 +637,27 @@ test("casual canvas controls resolve before replacement, without guessing opacit
   assert.equal(resolveSlideIntent("改成「透明一点」",deck,"cover/title").kind,"text");
   assert.equal(resolveSlideIntent("改成半透明",deck,"cover/product").parameter,50);
   assert.equal(resolveSlideIntent("这个图错了，我截图给你",deck,"cover/product").kind,"capture");
+});
+
+test("mini style sources distinguish taking a screenshot from sending an existing one", () => {
+  const deck = createLiveDeck();
+  deck.pages[0].prototype = {platform:"mini", panels:[], layout:"cards", destination:2, accent:"#C32124"};
+  const parse = (s:string) => resolveSlideIntent("点餐页的风格，"+s,deck,"cover/background");
+  for (const s of ["我现在截图给你","我来截个图","我现场截屏","我现在截一张图给你参考"]) {
+    assert.equal(parse(s).kind,"capture",s);
+  }
+  for (const s of ["参考这张截图","我现在把保存的截图给你","参考我刚截的图","我现在有一张截图","参考图库里的照片"]) {
+    assert.equal(parse(s).kind,"gallery",s);
+  }
+});
+
+test("mini background scope respects single-page and all-page requests", () => {
+  const deck = createLiveDeck();
+  deck.pages = deck.pages.slice(0,3);
+  for (const p of deck.pages) p.prototype = {platform:"mini", panels:[], layout:"cards", destination:2, accent:"#C32124"};
+  const parse = (s:string) => resolveSlideIntent(s,deck,"cover/background");
+  assert.equal(parse("点餐页的背景改成白色。").ownerKeys,undefined);
+  for(const s of ["所有页面的背景都改成白色。","所有的背景改成白色。","全部的页面背景改白色。"]) {
+    assert.deepEqual(parse(s).ownerKeys,deck.pages.map(page=>page.id+"/background"),s);
+  }
 });

@@ -185,7 +185,8 @@ test("unsupported posters cannot call image generation and invalid navigation ne
 
 test("all mobile component names round-trip to their exact owner, with bounded resizing", async()=>{
   const {createPrototypeDeck}=await import("./prototype-canvas");
-  const {resolveSlideIntent,slideTargets,ownerKey}=await import("./live-deck");
+  const {resolveSlideIntent}=await import("../../tests/fixtures/legacy-edit-fixture");
+  const {slideTargets,ownerKey}=await import("./live-deck");
   const {parameterPatch}=await import("./slide-parameters");
   const base=prototype.screens[0];
   const items=[base.items[0],{...base.items[0],binding:"second"}];

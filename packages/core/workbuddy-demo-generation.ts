@@ -168,7 +168,7 @@ export async function generateDemo(
     const common = {
       id: crypto.randomUUID(),
       title: output.title,
-      model: models.text.model || "Gemini",
+      model: models.text.model || "GPT",
     };
     const task = `${body.text}\n当前要交付：${output.title}\n${output.instruction}`;
     if (output.kind === "slides") {

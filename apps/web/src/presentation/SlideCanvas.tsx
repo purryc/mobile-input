@@ -12,7 +12,7 @@ import {
   Battery,
   Star,
   Link2,
-  Search, PencilRuler, ClipboardCheck, Send, FileText,
+  Search, ClipboardCheck,
 } from "lucide-react";
 import {
   slideTargets,
@@ -32,36 +32,56 @@ const icons: Record<string, typeof Monitor> = {
   星形: Star,
   连接: Link2,
 };
-function FlowDiagram({nodes, tint = "#F4F1EC", stroke}: {nodes: string[]; tint?:string; stroke?:number}) {
-  const spacing = Math.min(392, 1152 / nodes.length);
-  const radius = Math.min(80, spacing * .29);
+// Keep all of a scanned note in its box. Balance the last line and keep
+// Chinese sentence punctuation with the preceding characters.
+function flowNoteLines(note: string) {
+  const rest = Array.from(note);
+  const lines: string[] = [];
+  while (rest.length) {
+    let take = Math.ceil(rest.length / Math.ceil(rest.length / 12));
+    if (/[，。；、：！？]/.test(rest[take] ?? "")) take += 1;
+    lines.push(rest.splice(0, take).join(""));
+  }
+  return lines;
+}
+
+function FlowDiagram({nodes, tint, stroke}: {nodes: string[]; tint?:string; stroke?:number}) {
+  const detailed = nodes.some(node => node.includes("\n"));
+  const width = detailed ? 310 : 206;
+  const step = Math.min(360, (1116 - width) / (nodes.length - 1));
+  const start = 576 - (nodes.length - 1) * step / 2;
+  const weight = stroke ?? 2;
+  const rail = "#898C95";
   return (
     <svg viewBox="0 0 1152 434" role="img" aria-label={nodes.join(" → ")} data-flow-diagram="">
-      {nodes.map((label,i) => {
-        const Icon = /调研|需求|分析/.test(label) ? Search :
-          /设计|方案|制作/.test(label) ? PencilRuler :
-          /评审|审核|确认|验证/.test(label) ? ClipboardCheck :
-          /发布|上线|交付/.test(label) ? Send : FileText;
-        const x = 576 + (i-(nodes.length-1)/2)*spacing;
-        const end = spacing-radius-20;
-        return <g key={i} transform={`translate(${x} 159)`} textAnchor="middle">
-          {i<nodes.length-1 && <path d={`M${radius+20} 0H${end}m-13 -10l13 10 -13 10`}
-            stroke="#EF655F" fill="none" strokeWidth={stroke ?? 3.5} strokeLinecap="round" strokeLinejoin="round"/>}
-          <circle r={radius} fill="#242832" stroke="#545862" strokeWidth={stroke ?? 2}/>
-          <Icon x={-radius*.45} y={-radius*.45} width={radius*.9} height={radius*.9}
-            stroke={tint} strokeWidth="1.4"/>
-          <rect x="-27" y={radius-17} width="54" height="34" rx="17" fill="#B83535"/>
-          <text y={radius+7} fontSize="21" fontWeight="600" fill="white">{String(i+1).padStart(2,"0")}</text>
-          {label.match(/.{1,5}/gu)?.map((line,j)=>
-            <text key={j} y={radius+78+j*46} fontSize={Math.min(39,(spacing-18)/5)}
-              fontWeight="600" fill={tint} data-flow-label="">{line}</text>)}
+      <rect width="1152" height="434" fill="#F4F4F5"/>
+      <line x1="46" y1="217" x2="1106" y2="217" stroke={rail} strokeWidth={weight}/>
+      {nodes.map((label, i) => {
+        const direction = i % 2 ? -1 : 1;
+        const color = tint ?? (i % 2 ? "#303341" : "#BD202C");
+        const [title, ...notes] = label.split("\n");
+        const lines = flowNoteLines(notes.join(""));
+        const size = Math.min(32, (width - 24) / Math.max(1, Array.from(title).length));
+        const height = lines.length ? 160 : 84;
+        const center = 112 * direction;
+        return <g key={i} transform={`translate(${start + i * step} 217)`} textAnchor="middle">
+          <line y2={center - direction * height / 2} stroke={rail} strokeWidth={weight}/>
+          <circle r="14" fill="#F4F4F5" stroke={color} strokeWidth={weight} strokeOpacity=".5"/>
+          <circle r="8" fill={color}/>
+          <rect x={-width / 2} y={center - height / 2} width={width} height={height}
+            fill="white" stroke={color} strokeWidth={weight} data-flow-box=""/>
+          <text y={center - lines.length * 15} dy=".35em" fontSize={size} fontWeight="500"
+            fill={color} data-flow-label="">{title}</text>
+          {lines.map((line, j) =>
+            <text key={j} y={center - lines.length * 15 + 41 + j * 29}
+              dy=".35em" fontSize="22" fill="#363842" data-flow-note="">{line}</text>)}
         </g>;
       })}
     </svg>
   );
 }
 
-export function ProductArtwork({ object }: { object: SlideObject }) {
+export function ProductArtwork({ object, menuPhoto }: { object: SlideObject; menuPhoto?: string }) {
   const v = slideValue(object),
     id = useId().replace(/:/g, "");
   if (object.role === "flow" && v.flowNodes?.length) return <FlowDiagram nodes={v.flowNodes} tint={v.tint} stroke={v["stroke-width"]}/>;
@@ -81,7 +101,7 @@ export function ProductArtwork({ object }: { object: SlideObject }) {
   if (v.src)
     return (
       <>
-        <img src={v.src} alt={object.label} draggable={false} style={{filter,objectFit:v.imageFit??"contain"}} />
+        <img src={menuPhoto ?? v.src} alt={object.label} draggable={false} style={{filter,objectFit:menuPhoto ? "cover" : v.imageFit??"contain",objectPosition:menuPhoto ? "50% 76%" : undefined}} />
         {tint && <svg aria-hidden="true" style={{position:"absolute",width:0,height:0}}>
           <defs>{tint}</defs>
         </svg>}
@@ -175,23 +195,32 @@ export function SlideCanvas({
   const unit=proto?.platform==="mini"?3.6:12.8;
   const passive=thumbnail||!!interactive;
   const targets = passive ? undefined : slideTargets(page);
-  const bg = slideValue(page.objects.find((o) => o.role === "background")!);
+  const backdrop = page.objects.find((o) => o.role === "background")!;
+  const bg = slideValue(backdrop);
   const generated = page.theme === "generated";
   const title = generated && page.objects.find(o=>o.role==="title" && !slideValue(o).hidden);
   const Paper = generated && !passive ? "section" : "div";
-  const background = bg.hidden ? "transparent" : generated ? bg.color : page.theme === "dark-product"
+  const reference=bg.menuReference;
+  const styledMenu = reference && proto?.platform === "mini" &&
+    page.objects.some(o=>o.id==="product" && o.entries[0].value.src==="./assets/xiaoyi-work/hotpot.svg");
+  const preserveBackground = styledMenu || backdrop.entries.slice(1,backdrop.index+1)
+    .some(e=>e.kind==="color" || e.kind==="style");
+  const background = bg.hidden ? "transparent" : reference && !preserveBackground ?
+    `linear-gradient(165deg,${reference.surface} 48%,color-mix(in srgb,${reference.accent} 13%,${reference.surface}))` : generated ? bg.color : page.theme === "dark-product"
     ? `radial-gradient(ellipse at 85% 20%,#ffffff09,transparent 65%),${bg.color}`
     : `radial-gradient(ellipse at 85% 80%,${bg.color} 0%,#FFFCF7 85%)`;
   return (
     <Paper
       aria-label={generated && !passive ? title ? slideValue(title).text : page.name : undefined}
       className="ld-paper"
+      data-sampled={reference ? true : undefined}
+      data-menu-style={styledMenu || undefined}
       data-platform={proto?.platform} data-palette={proto?.palette}
       data-page={page.id}
       data-artifact-scope={targets?.scope}
       data-theme={page.theme}
       style={{
-        ...(proto?{"--accent":proto.accent,"--tile-radius":(unit===3.6?16:24)/unit+"cqw"}:{}),
+        ...(proto?{"--accent":reference?.accent??proto.accent,"--tile-radius":(unit===3.6?16:24)/unit+"cqw"}:{}),
         background: bg.opacity === undefined ? background : "transparent",
       }}
       onPointerDown={e => {
@@ -287,9 +316,31 @@ export function SlideCanvas({
         };
         const button=o.component==="button",field=o.component==="input";
         if(button||field)style.borderWidth=v["stroke-width"] ? v["stroke-width"]/unit+"cqw" : 0;
-        if(button){style.backgroundColor=v.color;style.color=contrast(v.color)}
+        const accent=reference && v.color===proto?.accent ? reference.accent : v.color;
+        if(reference && o.type==="icon")style.color=accent;
+        if(styledMenu && o.type==="text" && !button && v.color===o.entries[0].value.color){
+          if(o.id==="title" || o.id.startsWith("heading-")){
+            style.color="#151518";
+            style.fontWeight=750;
+          } else if(o.id==="subtitle" || o.id.startsWith("detail-")) style.color="#65656d";
+        }
+        const price=styledMenu && o.id.startsWith("heading-") && v.color===o.entries[0].value.color
+          ? text?.match(/(¥[0-9]+)$/)?.[0] : undefined;
+        if(button){style.backgroundColor=accent;style.color=contrast(accent)}
+        const pulse=button && v.pulse;
+        if(pulse&&!interactive&&!thumbnail) {
+          style.animation="reference-pulse "+pulse.ms+"ms ease-in-out 2";
+          Object.assign(style,{"--pulse-size":pulse.scale});
+        }
         const slot=o.binding||page.id+"-"+o.id;
-        if(interactive&&button)return <button type="button" key={o.id} style={style} className="ld-object ld-text" data-component="button" onClick={interactive.advance}>
+        if(interactive&&button)return <button type="button" key={o.id} style={style} className="ld-object ld-text" data-component="button" onClick={e=>{
+          const el=e.currentTarget;
+          if(!pulse||matchMedia("(prefers-reduced-motion: reduce)").matches)return interactive.advance();
+          if(el.disabled)return;
+          el.disabled=true;
+          const animation=el.animate([{scale:"1"},{scale:"0.94"},{scale:String(pulse.scale)},{scale:"1"}],{duration:pulse.ms,easing:"ease-in-out"});
+          animation.onfinish=()=>{el.disabled=false;if(el.isConnected&&el.closest("dialog[open]"))interactive.advance()};
+        }}>
           {text}
           {proto?.platform==="mini" && page.id!=="screen-"+proto.destination &&
             <span className="proto-follow" aria-hidden="true"><ArrowRight/></span>}
@@ -329,9 +380,9 @@ export function SlideCanvas({
             }}
           >
             {o.type === "text" ? (
-              Tag === "li" ? <ul><li>{text}</li></ul> : <Tag>{content}</Tag>
+              Tag === "li" ? <ul><li>{text}</li></ul> : <Tag>{price && content===text ? <>{text?.slice(0,-price.length)}<strong className="menu-price">{price}</strong></> : content}</Tag>
             ) : o.type === "image" ? (
-              placeholder ? renderPictureChip?.(o.id) : <ProductArtwork object={o} />
+              placeholder ? renderPictureChip?.(o.id) : <ProductArtwork object={o} menuPhoto={styledMenu && v.src==="./assets/xiaoyi-work/hotpot.svg" ? "./assets/xiaoyi-work/hotpot-table.jpg" : undefined} />
             ) : o.type === "icon" ? (
               <div className="ld-badge" style={{borderRadius:radius}}>
                 {o.id==="brand-mark" && v.text==="品牌标志" ?

@@ -16,7 +16,7 @@ export type PendingStep = ActionStamp & {
   label?: string;
   resume?: (anchor: HTMLButtonElement) => void;
 };
-export type StepControl = "pictures" | ParameterKind | "color" | "font" | "file" | "scan" | "capture" | "icon" | "sketch" | "text";
+export type StepControl = "pictures" | ParameterKind | "color" | "font" | "file" | "scan" | "capture" | "gallery" | "icon" | "sketch" | "text";
 export function stepLabel(step: Step) {
   const batch = step.entry.batch;
   if (!batch && revisionKinds(step.entry).length > 1) return step.object.label;
@@ -26,7 +26,7 @@ export function stepLabel(step: Step) {
   if (batch?.action === "file") return "卖点";
   if (batch?.action === "pictures") return "三列配图";
   if (batch?.action === "layout") return "页面布局";
-  return batch ? "全部主标题" : step.object.label;
+  return batch ? (step.object.type==="background" ? "全部背景" : "全部主标题") : step.object.label;
 }
 function values(step: Step): [StepControl, string][] {
   return revisionKinds(step.entry).flatMap(kind => controlValue(step,kind));
@@ -38,6 +38,8 @@ function controlValue(step: Step, kind: Step["entry"]["kind"]): [StepControl, st
   if (isParameter(kind)) return [[kind, parameterLabel(kind, currentParameter(step.object, kind, value))]];
   if (kind === "layout") return [["sketch", "新布局"]];
   if (kind === "image") return [["capture", "截图"]];
+  if (kind === "reference" && value.menuReference?.source==="gallery") return [["gallery","图库风格"]];
+  if (kind === "reference") return [["capture", value.pulse ? "弹跳动效" : "截图风格"]];
   if (kind === "scan") return [["scan", value.flowNodes ? "流程图" : "扫描图"]];
   if (kind === "delete") return [];
   if (kind === "icon") return [["icon", value.text || "图标"]];
@@ -124,7 +126,7 @@ export function ModificationSteps({ deck, pending, open, toggle, preview, locate
         const object = s?.object ?? findOwner(deck, key).object;
         const label = s ? stepLabel(s) : wait?.label ?? object?.label ?? "";
         const name = object && label.startsWith(object.label) ? object.label : label;
-        const titles = s ? s.entry.batch && !s.entry.batch.action : wait?.label === "全部主标题";
+        const titles = s ? s.entry.batch && !s.entry.batch.action : wait?.label === "全部主标题" || wait?.label === "全部背景";
         const links = s ? values(s) : [];
         const multi = links.length > 1;
         const state = wait ? "waiting" : s?.applied ? "done" : "undone";
@@ -162,7 +164,7 @@ export function ModificationSteps({ deck, pending, open, toggle, preview, locate
               {state === "undone" && <small>已撤销</small>}
             </div>
             {s && !wait && (s.undo || s.redo) && <button className="ld-step-reverse"
-              aria-label={(s.undo ? "撤销" : "重做") + (titles ? "所有页主标题修改" : "第" + page + "页" + label)}
+              aria-label={(s.undo ? "撤销" : "重做") + (titles ? (s.object.type==="background" ? "所有页背景修改" : "所有页主标题修改") : "第" + page + "页" + label)}
               onClick={e => { reverse(s); if (e.detail) e.currentTarget.blur(); }}>
               {s.undo ? <Undo2 size={15}/> : <Redo2 size={15}/>}
             </button>}

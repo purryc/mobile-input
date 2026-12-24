@@ -1,422 +1,180 @@
+import { parameterPresets, type ParameterKind } from "@mobile-input/controls/parameter-presets";
+import { resizeParameter, snapParameter, wrapAngle } from "@mobile-input/controls/parameter-math";
 import {
-  validSemanticPlan,
-  parameterWidgets,
-  type SemanticRequest,
-  type SemanticPlan,
-  type SemanticAction,
+  parameterWidgets, validSemanticPlan, type SemanticRequest, type SemanticPlan, type Operation,
 } from "../../../packages/core/workbuddy-semantic";
 import {
-  guardedOperation,
-  parseComponentReference,
-  splitInstruction,
-  readStyle,
-} from "../../../packages/core/artifact-parts";
-import {
-  findOwner,
-  ownerKey,
-  slideTargets,
-  slideValue,
-  resolveSlideIntent,
-  type LiveDeck,
-  type SlideObject,
-  type SlideIntent,
+  backgroundOwners, describeSelection, findOwner, ownerKey, slideTargets, slideValue, titleOwners,
+  type LiveDeck, type SlideObject, type SlideIntent,
 } from "../../../packages/core/live-deck";
-import {
-  parametersFor,
-  isParameter,
-  readParameter,
-} from "../../../packages/core/slide-parameters";
-import {
-  editResultByName,
-  type DocumentBinding,
-} from "../../../packages/core/artifact-result-edit";
+import { currentParameter, parametersFor, type ParameterValue } from "../../../packages/core/slide-parameters";
+import { applyDocumentEdit, type DocumentBinding } from "../../../packages/core/artifact-result-edit";
 import type { DemoArtifact } from "../../../packages/core/workbuddy-demo-generation";
 
-type Candidate = SemanticRequest["targets"][number] & {
-  key: string;
-  truncated?: boolean;
-};
+type Target = SemanticRequest["targets"][number];
+type Candidate = Target & {key:string; truncated?:boolean};
+export class Clarification extends Error {
+  constructor(message:string, readonly incomplete = false) { super(message); }
+}
 const clarify = "请指定要修改的对象和改法";
 async function understand(
-  artifact: SemanticRequest["artifact"],
-  text: string,
-  current: number,
-  native: string,
-  candidates: Candidate[],
-  signal: AbortSignal,
-  voice = false,
-): Promise<SemanticPlan | undefined> {
-  const { operation, replacement, literal } = splitInstruction(text);
-  const style =
-    !literal &&
-    !guardedOperation(operation) &&
-    !parseComponentReference(operation)
-      ? readStyle(operation, replacement)
-      : undefined;
-  const styleValue =
-    style?.kind === "color"
-      ? style.patch.color
-      : style?.kind === "font"
-        ? style.patch.fontFamily
-        : undefined;
-  // A color/font may be known locally even when only a description identifies
-  // the target. Keep this value in the browser and ask only for its owner.
-  if (
-    style &&
-    styleValue &&
-    /^(unknown|error|wait|next|font|color)(@\d+)?$/.test(native)
-  ) {
-    native = style.kind + "@" + (native.split("@")[1] ?? "none");
-  }
-  const request: SemanticRequest = {
-    artifact,
-    ...(voice ? { voice: true as const } : {}),
-    text,
-    current,
-    native,
-    targets: candidates.map(({ page, label, text, selected, widgets }) => ({
-      page,
-      label,
-      text,
-      selected,
-      widgets,
-    })),
+  artifact:SemanticRequest["artifact"], text:string, current:number, candidates:Candidate[],
+  signal:AbortSignal, voice=false,
+): Promise<SemanticPlan> {
+  const request:SemanticRequest = {
+    artifact, text, current, ...(voice ? {voice:true} : {}),
+    targets:candidates.map(({key,truncated,...data})=>data),
   };
-  if (request.targets.length > 400 || text.length > 5000)
-    throw Error("请缩小编辑范围后重试");
+  if (request.targets.length > 400 || text.length > 5000) throw Error("请缩小编辑范围后重试");
   const response = await fetch("/api/workbuddy-demo/interpret", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(request),
-    signal,
+    method:"POST", headers:{"Content-Type":"application/json"},body:JSON.stringify(request),signal,
   });
-  if (!response.ok) {
-    if (response.status === 504) throw Error("请稍后重试，GPT 响应超时，原文已保留");
-    throw Error("GPT 暂时不可用");
-  }
+  if (!response.ok) throw Error(response.status === 504 ? "请稍后重试，模型响应超时，原文已保留" : "编辑模型不可用");
   const plan = await response.json();
-  if (plan?.route === "offline") return;
-  if (!validSemanticPlan(plan, request)) throw Error(clarify);
-  if (plan.target !== undefined) {
-    if (!styleValue || !style || style.kind === "style") throw Error(clarify);
-    return {
-      route: "edit",
-      actions: [{ target: plan.target, kind: style.kind, value: styleValue }],
-    };
-  }
-  // The generative fallback can spell the same color differently from the
-  // control library. Preserve the literal style on both paths.
-  if (
-    styleValue &&
-    style &&
-    plan.route === "edit" &&
-    plan.actions.length === 1 &&
-    plan.actions[0].kind === style.kind
-  ) {
-    return {
-      route: "edit",
-      actions: [{ ...plan.actions[0], value: styleValue }],
-    };
-  }
+  if (!validSemanticPlan(plan,request)) throw Error(clarify);
+  if (plan.route === "clarify") throw new Clarification(plan.clarification || clarify,plan.incomplete);
   return plan;
 }
 
-function componentCommand(label: string, a: SemanticAction) {
-  if (a.kind === "locate") return label;
-  if (a.kind === "text") return label + "改成「" + a.value + "」";
-  if (a.kind === "color" || a.kind === "font") return label + "改为" + a.value;
-  return label + "的" + a.kind + "调整为" + a.value;
+// Interpret typed model values only. Relative amounts are evaluated independently for each member.
+function parameterValue(o:SlideObject, kind:ParameterKind, value:string):ParameterValue {
+  const current = currentParameter(o,kind);
+  const preset = parameterPresets[kind];
+  if (typeof current === "number") {
+    const amount = value.startsWith("delta:") ? current + Number(value.slice(6)) : Number(value);
+    if (!Number.isFinite(amount)) throw Error(clarify);
+    return kind === "angle" ? wrapAngle(Math.round(amount))
+      : snapParameter(amount,kind === "stroke-width" ? 0 : preset.min,preset.max,preset.step);
+  }
+  if (value.includes("x")) {
+    const [width,height] = value.split("x").map(Number);
+    return {width,height,locked:false};
+  }
+  const height = value.startsWith("height:");
+  const n = value.startsWith("scale:") ? current.width * Number(value.slice(6))
+    : Number(height ? value.slice(7) : value);
+  if (!(n > 0)) throw Error(clarify);
+  return resizeParameter(current,height ? "height" : "width",n,current.width/current.height,
+    {...parameterPresets.size,max:1280});
 }
 
-function supportsFont(object: SlideObject) {
-  return object.type === "text" || !!slideValue(object).flowNodes?.length;
-}
-
-function hasStyleValue(hint: SlideIntent) {
-  return !!(hint.value || hint.stylePatch?.color || hint.stylePatch?.fontFamily);
+function allowed(o:SlideObject, mini:boolean, prototype:boolean, sketch:boolean):Operation[] {
+  const v = slideValue(o);
+  if (v.hidden) return ["scan"];
+  if (o.id === "notes") return ["text"];
+  const ops:Operation[] = ["locate","delete","color",...parametersFor(o).map(k=>parameterWidgets[k])];
+  if (o.type === "text") ops.push("text","font");
+  if (o.type === "icon") ops.push("icon");
+  if (o.role === "flow") {
+    ops.push("scan");
+    if (v.flowNodes?.length) ops.push("flow","font");
+  } else if (o.type === "image" || (mini && o.component === "button")) ops.push("capture");
+  if (o.role.startsWith("caption")) ops.push("file");
+  if (o.type === "background") {
+    ops.push("navigate");
+    if (!prototype) ops.push("add-page","scan","sketch");
+    if (mini) ops.push("gallery","capture");
+    if (sketch) ops.push("extend-sketch");
+  }
+  return ops;
 }
 
 export async function slideSemantics(
-  raw: string,
-  deck: LiveDeck,
-  fallback: string,
-  selection: string[],
-  hints: SlideIntent[],
-  signal: AbortSignal,
-  voice = false,
-) {
-  const current =
-    deck.pages.findIndex((p) => p.id === fallback.split("/")[0]) + 1;
-  const candidates: Candidate[] = [];
-  deck.pages.forEach((page, i) => {
-    if (
-      i + 1 !== current &&
-      !hints.some((h) => h.explicitPage && h.pageId === page.id)
-    )
-      return;
+  raw:string, deck:LiveDeck, fallback:string, selection:string[], signal:AbortSignal,
+  voice=false, sketchKey?:string,
+):Promise<SlideIntent[]> {
+  const current = deck.pages.findIndex(p=>p.id===fallback.split("/")[0])+1;
+  if (!current) throw Error(clarify);
+  const candidates:Candidate[] = [];
+  deck.pages.forEach((page,i)=>{
     const registry = slideTargets(page);
-    for (const { id, value } of registry.items) {
-      const key = ownerKey(page.id, id);
+    for (const o of page.objects) {
+      const v = slideValue(o);
+      if (v.hidden && o.role !== "flow") continue;
+      const key = ownerKey(page.id,o.id);
+      const text = v.text ?? v.flowNodes?.join("→") ?? "";
+      const selected = selection.length ? selection.includes(key) : key === fallback;
+      const limit = i+1 === current || selected ? 1000 : 300;
       candidates.push({
-        key,
-        page: i + 1,
-        label: registry.label(id)!,
-        widgets:
-          id === "notes"
-            ? []
-            : [
-                ...parametersFor(value).map((k) => parameterWidgets[k]),
-                ...(supportsFont(value) ? ["font" as const] : []),
-                ...(value.type === "icon" ? ["icon" as const] : []),
-                "color",
-              ],
-        text: slideValue(value).text?.slice(0, 1000) ?? "",
-        truncated: (slideValue(value).text?.length ?? 0) > 1000,
-        selected: selection.length ? selection.includes(key) : key === fallback,
+        key,page:i+1,label:registry.label(o.id) ?? o.label,selected,
+        allowed:allowed(o,page.prototype?.platform==="mini",!!page.prototype,sketchKey===key),
+        context:[page.name,o.label,o.role,...(o.aliases??[]),...((page.regions??[]).filter(r=>r.primary===o.id).flatMap(r=>r.aliases)),
+          'x='+Math.round(v.box.x),'y='+Math.round(v.box.y),v.color,v.fontFamily].filter(Boolean).join(" ").slice(0,500),
+        text:text.slice(0,limit),truncated:text.length>limit,
       });
     }
   });
-  const plan = await understand(
-    deck.pages[0]?.prototype ? "prototype" : "slides",
-    raw,
-    current,
-    hints
-      .map((h) => {
-        if (!h.key || h.group || h.ownerKeys) return h.kind;
-        const index = candidates.findIndex((t) => t.key === h.key);
-        return index < 0 ? h.kind : (h.plainRewrite ? "rewrite" : h.kind) + "@" + index;
-      })
-      .join(","),
-    candidates,
-    signal,
-    voice,
-  );
-  if (!plan || plan.route === "native") return;
-  const rewrite = hints.length === 1 && hints[0].plainRewrite ? hints[0] : undefined;
-  if (rewrite && (plan.actions.length !== 1 || plan.actions[0].kind !== "text" ||
-      candidates[plan.actions[0].target]?.key !== rewrite.key)) throw Error(clarify);
-  // Keep the existing material/confirmation paths, group invariants and explicit literals.
-  const { operation, literal } = splitInstruction(raw);
-  // A recognized style only settles the value. A description may
-  // identify a different object than the one under the pointer.
-  const styleHint =
-    hints.length === 1 &&
-    !hints[0].explicitTarget &&
-    !hints[0].ownerKeys &&
-    !hints[0].group &&
-    (hints[0].kind === "color" || hints[0].kind === "font") &&
-    hasStyleValue(hints[0])
-      ? hints[0]
-      : undefined;
-  if (
-    !styleHint &&
-    hints.every(
-      (h) =>
-        ["color", "style", "font"].includes(h.kind) &&
-        hasStyleValue(h),
-    )
-  )
-    return;
-  if (
-    guardedOperation(operation) ||
-    literal ||
-    hints.some(
-      (h) =>
-        h.ownerKeys ||
-        h.group ||
-        [
-          "navigate",
-          "add-page",
-          "scan",
-          "sketch",
-          "file",
-          "capture",
-          "delete",
-          "icon",
-        ].includes(h.kind),
-    )
-  )
-    return;
-  // A named parameter on a bound object already has a safe local action.
-  // Do not turn "透明一点" into invented percentages or lose explicit values.
-  const local = hints.length === 1 ? hints[0] : undefined;
-  if (
-    local?.key &&
-    isParameter(local.kind) &&
-    (local.explicitTarget || local.key === fallback) &&
-    (plan.route === "clarify" ||
-      (plan.actions.length === 1 &&
-        candidates[plan.actions[0].target]?.key === local.key &&
-        (plan.actions[0].kind === "locate" ||
-          plan.actions[0].kind === parameterWidgets[local.kind])))
-  )
-    return;
-  if (plan.route !== "edit") throw Error(clarify);
-  return plan.actions.map((a) => {
-    const target = candidates[a.target];
-    const page = deck.pages[target.page - 1];
-    const hint = hints.length === 1 ? hints[0] : undefined;
-    if (hint?.explicitPage && hint.pageId !== page.id) throw Error(clarify);
-    if (hint?.explicitTarget && hint.key && hint.key !== target.key)
-      throw Error(clarify);
-    if (
-      hint?.kind === "wait" &&
-      /没有这一页|序号|对象已变化/.test(hint.value ?? "")
-    )
-      throw Error(clarify);
-    if (a.kind === "text" && target.truncated)
-      throw Error("请先选择较短的文字再改写");
-    if (styleHint) {
-      if (plan.actions.length !== 1 || styleHint.kind !== a.kind || !a.value)
+  const plan = await understand(deck.pages[0]?.prototype?"prototype":"slides",raw,current,candidates,signal,voice);
+  const intents = plan.actions.map((a):SlideIntent=>{
+    const members = [a.target,...(a.others??[])].map(n=>candidates[n]);
+    const {key,page,truncated} = members[0];
+    const pageId = deck.pages[page-1].id;
+    const keys = members.map(t=>t.key);
+    const base = {key,pageId,explicitTarget:true,explicitPage:page!==current,correction:plan.correction};
+    const {kind,value} = a;
+    if (members.some(t=>t.page!==page)) {
+      const owners = findOwner(deck,key).object?.type==="background" ? backgroundOwners(deck) : titleOwners(deck);
+      if (!["color","font"].includes(kind) || owners.length!==keys.length || !owners.every(k=>keys.includes(k)) ||
+          (findOwner(deck,key).object?.type==="background" && (kind !== "color" || deck.pages[0]?.prototype?.platform!=="mini")))
         throw Error(clarify);
-      const object = findOwner(deck, target.key).object;
-      if (
-        !object ||
-        object.id === "notes" ||
-        (a.kind === "font" && !supportsFont(object))
-      )
-        throw Error(clarify);
-      return {
-        ...styleHint,
-        key: target.key,
-        pageId: page.id,
-        explicitTarget: true,
-        explicitPage: target.page !== current,
-      };
+      base.key = owners.find(k=>k.startsWith(deck.pages[current-1].id+"/")) ?? key;
+      base.pageId = base.key.split("/")[0];
+      base.explicitPage = false;
+      return {...base,kind:kind as "color"|"font",ownerKeys:owners,value:value||undefined,
+        stylePatch:value ? (kind==="color"?{color:value}:{fontFamily:value}) : undefined};
     }
-    if (a.kind === "locate") {
-      return {
-        kind: "locate",
-        key: target.key,
-        pageId: page.id,
-        explicitPage: target.page !== current,
-        explicitTarget: true,
-      } satisfies SlideIntent;
+    if (kind==="file") return {...base,kind,targets:keys.map(k=>findOwner(deck,k).object!.id),includeDescriptions:value==="descriptions"};
+    const group = keys.length>1 ? describeSelection(deck,keys) : undefined;
+    if (kind==="text") {
+      if (truncated) throw Error("请先选择较短的文字再改写");
+      return {...base,kind,value};
     }
-    if (!a.value) {
-      const object = findOwner(deck, target.key).object;
-      if (!object || object.id === "notes") throw Error(clarify);
-      const kind =
-        a.kind === "color" || a.kind === "font" || a.kind === "icon"
-          ? a.kind
-          : readParameter(a.kind)?.kind;
-      if (
-        !kind ||
-        (isParameter(kind) && !parametersFor(object).includes(kind)) ||
-        (kind === "font" && !supportsFont(object)) ||
-        (kind === "icon" && object.type !== "icon")
-      )
-        throw Error(clarify);
-      return {
-        kind,
-        key: target.key,
-        pageId: page.id,
-        explicitPage: target.page !== current,
-        explicitTarget: true,
-      } satisfies SlideIntent;
+    if (kind==="flow") return {...base,kind:"text",value,flowNodes:value.split("→").map(s=>s.trim())};
+    if (kind==="scan") {
+      const newPage = value==="new";
+      if ((findOwner(deck,key).object?.role==="flow") === newPage) throw Error(clarify);
+      return {...base,kind,newPage};
     }
-    const intent = resolveSlideIntent(
-      componentCommand(target.label, a),
-      deck,
-      target.key,
-    );
-    if (
-      intent.key !== target.key ||
-      intent.pageId !== page.id ||
-      (intent.kind !== a.kind &&
-        !(
-          isParameter(intent.kind) &&
-          intent.parameter !== undefined &&
-          readParameter(a.kind)?.kind === intent.kind
-        )) ||
-      (a.kind === "text" && intent.value !== a.value) ||
-      (a.kind === "font" && !intent.stylePatch?.fontFamily)
-    )
-      throw Error(clarify);
-    return {
-      ...intent,
-      explicitPage: page.id !== fallback.split("/")[0],
-      explicitTarget: true,
-    };
+    if (kind==="extend-sketch" || kind==="sketch")
+      return {...base,kind:"sketch",extendSketch:kind==="extend-sketch",openSketch:value==="open"};
+    if (kind==="font") return {...base,group,kind,value:value||undefined,stylePatch:value ? {fontFamily:value}:undefined};
+    if (kind==="icon" || kind==="color") return {...base,group,kind,value:value||undefined};
+    if (kind==="capture" || kind==="gallery" || kind==="locate" || kind==="delete" || kind==="add-page" || kind==="navigate")
+      return {...base,group,kind};
+    const parameter = (Object.keys(parameterWidgets) as ParameterKind[]).find(k=>parameterWidgets[k]===kind);
+    if (!parameter) throw Error(clarify);
+    const values = value ? Object.fromEntries(keys.map(k=>[k,parameterValue(findOwner(deck,k).object!,parameter,value)])) : undefined;
+    return {...base,group,kind:parameter,parameter:values?.[key],parameters:values};
   });
+  // Keep simultaneous typeface and color changes in the same undo transaction.
+  if (intents.length===2) {
+    const color = intents.find(i=>i.kind==="color"), font = intents.find(i=>i.kind==="font");
+    if (color?.value && font?.value && color.key===font.key &&
+        JSON.stringify(color.ownerKeys??color.group?.keys)===JSON.stringify(font.ownerKeys??font.group?.keys))
+      return [{...font,kind:"style",stylePatch:{color:color.value,fontFamily:font.value}}];
+  }
+  return intents;
 }
 
 export async function documentSemantics(
-  artifact: DemoArtifact,
-  raw: string,
-  binding: DocumentBinding,
-  signal: AbortSignal,
+  artifact:DemoArtifact,raw:string,binding:DocumentBinding,signal:AbortSignal,
 ) {
-  const local = editResultByName(artifact, raw, binding);
-  const candidates = binding.targets.items.map(({ id, value }) => ({
-    page: 1,
-    key: id,
-    label: binding.targets.label(id)!,
-    text: value.unit.text.slice(0, 2000),
-    selected: id === binding.pointedId,
+  if (artifact.kind!=="document") throw Error(clarify);
+  const candidates:Candidate[] = binding.targets.items.map(({id,value})=>({
+    page:1,key:id,label:binding.targets.label(id)!,text:value.unit.text.slice(0,2000),
+    selected:id===binding.pointedId,allowed:["text","font","color","delete","locate"],
   }));
-  const localKey =
-    local &&
-    ("locate" in local
-      ? local.locate
-      : "next" in local
-        ? local.targetId
-        : undefined);
-  const localIndex = candidates.findIndex((t) => t.key === localKey);
-  const plan = await understand(
-    "document",
-    raw,
-    1,
-    local
-      ? Object.keys(local)[0] + (localIndex < 0 ? "" : "@" + localIndex)
-      : "unknown",
-    candidates,
-    signal,
-  );
-  if (!plan) return local;
-  if (local && "error" in local && /原对象已变化|序号/.test(local.error))
-    return local;
-  if (plan.route === "native") return local ?? { error: clarify };
-  const { operation, literal, replacement } = splitInstruction(raw);
-  if (guardedOperation(operation)) return local ?? { error: clarify };
-  const style = readStyle(operation, replacement, literal);
-  const rebindStyle =
-    !parseComponentReference(operation) &&
-    style &&
-    (style.kind === "color" || style.kind === "font") &&
-    plan.route === "edit" &&
-    plan.actions[0]?.kind === style.kind &&
-    !!(style.patch.color ?? style.patch.fontFamily);
-  if (
-    literal ||
-    (local && "next" in local && (!local.targetId || (style && !rebindStyle)))
-  )
-    return local;
-  if (plan.route === "generate" && !local) return;
-  if (plan.route !== "edit") return { error: clarify };
-  const a = plan.actions[0],
-    target = candidates[a.target];
-  if (
-    a.kind === "text" &&
-    binding.targets.items[a.target].value.unit.text.length > 2000
-  )
-    return { error: "请先选择较短的文字再改写" };
-  const edit = editResultByName(
-    artifact,
-    componentCommand(target.label, a),
-    binding,
-  );
-  if (
-    !edit ||
-    ("next" in edit &&
-      edit.next.kind === "document" &&
-      a.kind !== "text" &&
-      edit.next.markdown !==
-        (artifact.kind === "document" ? artifact.markdown : "")) ||
-    ("next" in edit && edit.targetId !== target.key) ||
-    ("locate" in edit && edit.locate !== target.key) ||
-    (!rebindStyle && local && "next" in local && local.targetId !== target.key)
-  )
-    return { error: clarify };
-  return edit;
+  const plan = await understand("document",raw,1,candidates,signal);
+  if (plan.route==="generate") return;
+  const {kind,target,value} = plan.actions[0];
+  if (kind==="text" && binding.targets.items[target].value.unit.text.length>2000)
+    return {error:"请先选择较短的文字再改写"};
+  const id = candidates[target].key;
+  if (kind==="text" || kind==="delete" || kind==="locate")
+    return applyDocumentEdit(artifact,binding.targets,id,{kind,value});
+  if (kind==="color" || kind==="font") {
+    const patch = Object.fromEntries(plan.actions.map(a=>[a.kind==="font"?"fontFamily":"color",a.value]));
+    return applyDocumentEdit(artifact,binding.targets,id,{kind,patch});
+  }
+  throw Error(clarify);
 }

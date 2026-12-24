@@ -94,6 +94,7 @@ for (const [part, names] of Object.entries(artifactPartNames)) {
     componentNames.set(compact(name), part as ArtifactPart);
 }
 componentNames.set("标题", "title");
+componentNames.set("题目", "title");
 for (const alias of ["资料注释", "来源说明", "脚注", "页脚注释", "footnote"])
   componentNames.set(alias, "note");
 

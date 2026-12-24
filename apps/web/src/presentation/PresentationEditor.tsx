@@ -1,8 +1,8 @@
 import {PrototypeMap} from "./PrototypeMap";
 import {PrototypePreview} from "./PrototypePreview";
-import { LiveRecognition } from "./LiveRecognition";
+import { LiveRecognition, livePauseMs } from "./LiveRecognition";
 declare const __WORKBUDDY_OFFLINE__: boolean;
-import { slideSemantics } from "../workbuddy-semantic";
+import { Clarification, slideSemantics } from "../workbuddy-semantic";
 import { ChatComposer, type ChatMic } from "./ChatComposer";
 import { SlideParameterWidget } from "./SlideParameterWidget";
 import {
@@ -25,13 +25,13 @@ import {
 } from "@mobile-input/controls";
 import {
   ArtifactVoice,
-  unfinishedInstruction,
   type ArtifactVoiceMode,
 } from "../artifact-voice";
 import type { RecognitionEngine, SpeechPhase } from "../../../../packages/core/workbuddy-demo-speech";
 import { useSpaceVoice } from "../poster/useSpaceVoice";
 import { ObjectWidget } from "../poster/ObjectWidget";
 import { ProductCapture } from "../poster/ProductCapture";
+import { MiniReference } from "./MiniReference";
 import { SellingPointFile } from "../poster/SellingPointFile";
 import { ModificationSteps, stepLabel, type PendingStep, type Step, type StepControl } from "./ModificationSteps";
 import { FlowScanner } from "./FlowScanner";
@@ -40,20 +40,18 @@ import { useUILanguage } from "../i18n";
 import { ArtifactHoverLabel } from "../artifact-hover-label";
 import { SlideCanvas } from "./SlideCanvas";
 import {
-  appendBlankSlide, requestsDrawing,
+  appendBlankSlide,
   changeSlideObject, controlRevision, revisionKinds,
   changeSlideSelection, describeSelection, type SlideSelection,
   changeSlideBatch,
-  titleOwners,
+  titleOwners, backgroundOwners,
   fontLabel,
   colorLabel,
-  splitSlideActions,
   groupSlideChanges,
   type ActionStamp,
   findOwner,
   ownerKey,
-  resolveSlideIntent,
-  slideTargetName, slideTargetMention,
+  slideTargetName, slideTargets,
   slideValue,
   undoSlideObject,
   type LiveDeck,
@@ -65,10 +63,10 @@ import type { CaptionTarget } from "../../../../packages/core/poster-file-source
 import "../poster/poster.css";
 import "./presentation.css";
 import { SlideSketch, ColumnPictures, type Spot } from "./SlideSketch";
-import { arrangeColumns, columnIds, fillColumnPictures, isRowSample, threeColumnSketch } from "../../../../packages/core/slide-sketch";
+import { arrangeColumns, columnIds, fillColumnPictures, isRowSample } from "../../../../packages/core/slide-sketch";
 
 type Command = { raw: string; fallback: string; intent: SlideIntent; action: ActionStamp };
-type Turn = { background?: boolean; marker?: Spot; ticket: number; versions: Map<string, number> };
+type Turn = { spoken?: boolean; background?: boolean; marker?: Spot; ticket: number; versions: Map<string, number> };
 type Panel = {
   stamp: ActionStamp;
   sourceStep?: string;
@@ -76,7 +74,7 @@ type Panel = {
   waiting: boolean;
   key: string;
   marker?: Spot;
-  kind: "pictures" | ParameterKind | "scan" | "color" | "font" | "capture" | "file" | "sketch" | "icon";
+  kind: "pictures" | ParameterKind | "scan" | "color" | "font" | "capture" | "gallery" | "file" | "sketch" | "icon";
   open: boolean;
   prompt: string;
   versions: Record<string, number>;
@@ -119,6 +117,7 @@ export function PresentationEditor({
     hovered = useRef<string | undefined>(undefined);
   const [readingMaterial, setReadingMaterial] = useState(false);
   const [pending, setPending] = useState<(PendingStep & { ticket: number })[]>([]);
+  const [turnControls, setTurnControls] = useState<Command[]>([]);
   const [queued, setQueued] = useState<Command[]>([]);
   const [previewKeys, setPreviewKeys] = useState<string[]>();
   const lastAction = useRef(0);
@@ -208,7 +207,10 @@ export function PresentationEditor({
   // A response that arrives between typing the next command and pressing Enter
   // must not switch the input to a different object's saved draft.
   const draftRevision = useRef(0);
+  const continuation = useRef<{text:string; key:string; snapshot:LiveDeck} | undefined>(undefined);
+
   function typeDraft(text: string) {
+    continuation.current = undefined;
     draftRevision.current++;
     // A completed dictation (including a page turn) may have started on a
     // different slide. Only an existing draft keeps its original binding.
@@ -313,12 +315,12 @@ export function PresentationEditor({
     key: string,
     kind: Panel["kind"],
     prompt: string,
-    {open: requested, targets, ownerKeys, group, sourceStep, historyAnchor, marker, stamp: action = stamp()}:
-      Partial<Pick<Panel, "marker" | "open" | "targets" | "ownerKeys" | "group" | "sourceStep" | "historyAnchor" | "stamp">> = {},
+    {open: requested, includeDescriptions, targets, ownerKeys, group, sourceStep, historyAnchor, marker, stamp: action = stamp()}:
+      Partial<Pick<Panel, "includeDescriptions" | "marker" | "open" | "targets" | "ownerKeys" | "group" | "sourceStep" | "historyAnchor" | "stamp">> = {},
   ) {
     const { page, object } = findOwner(model.current, key);
     if (!page || !object) return;
-    const open = requested ?? !!(sourceStep || historyAnchor || (kind==="sketch" && requestsDrawing(prompt)));
+    const open = requested ?? !!(sourceStep || historyAnchor);
     const spot = marker ?? (modeRef.current==="off" ? pointerSpot.current : speechSpot.current);
     if(kind==="sketch") {
       setHover(undefined);
@@ -329,14 +331,14 @@ export function PresentationEditor({
     setPanel({
       stamp: action, historyAnchor, sourceStep: sourceStep ?? (historyAnchor ? action.id : undefined),
       marker: spot?.pageId===page.id ? spot : undefined,
-      waiting: kind!=="pictures" && requested !== false && ((!sourceStep && !applied) || ["scan","file","sketch","capture"].includes(kind)),
+      waiting: kind!=="pictures" && requested !== false && ((!sourceStep && !applied) || ["scan","file","sketch","gallery","capture"].includes(kind)),
       key,
       kind,
       prompt,
       open,
       targets,
       ownerKeys, group,
-      includeDescriptions: kind === "file" && /(?:同时|一起|也|连同).*(?:说明|解释)|(?:说明|解释).*(?:也|一起|同时)/.test(prompt),
+      includeDescriptions,
       versions: Object.fromEntries(page.objects.map((o) => [o.id, o.version])),
     });
     setColor(slideValue(object).color);
@@ -391,7 +393,7 @@ export function PresentationEditor({
     if (!panel) return;
     if (panel.group) return adoptGroup({...panel,group:panel.group},kind,() => value);
     const before=model.current;
-    const prompt=`调整${panel.ownerKeys ? "所有页主标题" : findOwner(before,panel.key).object?.label}${kind==="color" ? "颜色" : "字体"}`;
+    const prompt=`调整${panel.ownerKeys ? (findOwner(before,panel.key).object?.type==="background" ? "所有页背景" : "所有页主标题") : findOwner(before,panel.key).object?.label}${kind==="color" ? "颜色" : "字体"}`;
     const next=panel.ownerKeys ? changeSlideBatch(before,panel.ownerKeys,value,prompt,undefined,adjustmentStamp(panel))
       : changeSlideObject(before,panel.key,value,prompt,kind,undefined,adjustmentStamp(panel));
     if(next!==before){mutate(()=>next);message("assistant",`已采用新的${kind==="color"?"颜色":"字体"}。`);}
@@ -419,73 +421,63 @@ export function PresentationEditor({
       ...previous.filter(p => p.ticket === ticket || !p.keys.some(k => keys.includes(k))),
       { ...action, ticket, key, keys, label, busy: true, status: "正在修改" },
     ]);
-    await new Promise(resolve => setTimeout(resolve, 450));
+    if (!turn.spoken) await new Promise(resolve => setTimeout(resolve, 450));
     if (!alive.current) return false;
     setPending(previous => previous.filter(p => p.id !== action.id || p.ticket !== ticket));
     return keys.every(k => jobs.current.get(k) === ticket);
   }
   const semanticJobs = useRef(new Set<AbortController>());
   const [understanding,setUnderstanding] = useState(false);
-  async function edit(raw: string, fallback = activeOwner(), scope: SlideSelection | null | undefined = groupRef.current, snapshot = model.current, spoken = false) {
+  async function edit(raw: string, fallback = activeOwner(), scope: SlideSelection | null | undefined = groupRef.current, snapshot = model.current, spoken = false, chat = false) {
     setPreviewKeys(undefined);
-    // Live users often describe the picture row in a second breath.
-    // Keep that context with the drawing rather than looking for existing images.
     const sketch = panelRef.current;
-    if (sketch?.open && sketch.kind==="sketch" && !generating &&
-        !/第.{1,3}页|下一页|上一页/.test(raw) &&
-        /(?:上面|上方|下面|下方|上边|下边|每列|三列).*(?:图|文|说明)|我来画/.test(raw)) {
-      setPanel({...sketch,prompt:sketch.prompt+"，"+raw});
-      message("user",raw);
-      return;
-    }
+    const sketchKey = sketch?.open && sketch.kind==="sketch" && !generating ? sketch.key : undefined;
     // Resolve in spoken order, but leave focus with the action that needs
     // user input even when "replace this picture" precedes "change the title".
-    const turn: Turn = {ticket: ++serial.current, versions: new Map()};
+    const turn: Turn = {spoken, ticket: ++serial.current, versions: new Map()};
     const interactive: Command[] = [];
     const direct: Command[] = [];
     // Keep compound instructions together. A later refinement reuses the
     // specific parameter's original sentence, even with an explicit name.
     const stamps = new Map<string,ActionStamp>();
-    const correction = /^(?:不对|更正|纠正|修正|还是用|算了)[，,： ]*/;
-    const original = splitSlideActions(raw.replace(correction,""));
-    let target = fallback, group = scope;
-    const hints = original.map(text => {
-      const hint = resolveSlideIntent(text,snapshot,target,group ?? undefined);
-      target = hint.key ?? ownerKey(hint.pageId);
-      group = hint.group;
-      return hint;
-    });
     const startPage = model.current.currentPageId, startSelection = selection.current, startDraft = draftRevision.current;
     turn.marker = modeRef.current==="off" ? pointerSpot.current : speechSpot.current;
     const controller = new AbortController();
     semanticJobs.current.add(controller);
     setUnderstanding(true);
     setStatus("");
-    let semantic:SlideIntent[] | undefined;
+    let semantic:SlideIntent[];
     try {
-      semantic = await slideSemantics(raw,snapshot,fallback,scope?.keys??[],hints,controller.signal,spoken);
+      semantic = await slideSemantics(raw,snapshot,fallback,scope?.keys??[],controller.signal,spoken,sketchKey);
     } catch(error) {
-      if (controller.signal.aborted || !alive.current) return;
-      if (error instanceof Error && error.message.startsWith("请")) {
-        setStatus(error.message);
-        message("user",raw);
-        return;
+      if (controller.signal.aborted || !alive.current || turn.ticket!==serial.current ||
+          startDraft!==draftRevision.current || startPage!==model.current.currentPageId ||
+          startSelection!==selection.current) return;
+      setStatus(error instanceof Clarification || (error instanceof Error && error.message.startsWith("请")) ? error.message : "编辑模型未能完成，请重试");
+      if (chat) {
+        if (!model.current.drafts.chat) chatDraft(raw);
+      } else if (!wordsRef.current && draftOwner.current===fallback) {
+        if (spoken && modeRef.current==="live" && error instanceof Clarification && error.incomplete)
+          continuation.current={text:raw,key:fallback,snapshot};
+        draftTargets.current.set(fallback,snapshot);
+        draft(raw,fallback);
       }
-      if (hints.some(h=>h.kind==="wait" || h.kind==="text")) {
-        setStatus(hints.some(h=>h.plainRewrite) ? "改写未完成，原文已保留，请重试" : "GPT 解析失败，请重试");
-        message("user",raw);
-        return;
-      }
+      return;
     } finally {
       semanticJobs.current.delete(controller);
       if(alive.current) setUnderstanding(semanticJobs.current.size>0);
     }
     if (!alive.current || controller.signal.aborted || snapshot.id!==model.current.id) return;
     turn.background = startDraft!==draftRevision.current || startPage!==model.current.currentPageId || startSelection!==selection.current || turn.ticket!==serial.current;
-    const parts = semantic ? semantic.map(()=>raw) : original;
-    for (const [index,text] of parts.entries()) {
-      const intent = semantic?.[index] ?? hints[index];
-      if(turn.background && ["scan","add-page","navigate","sketch","file","capture","locate"].includes(intent.kind)) return;
+    if (semantic[0]?.extendSketch) {
+      if (!turn.background && sketch && panelRef.current===sketch && sketch.key===semantic[0].key) {
+        setPanel({...sketch,prompt:sketch.prompt+"，"+raw});
+        message("user",raw);
+      }
+      return;
+    }
+    for (const intent of semantic) {
+      if(turn.background && ["scan","add-page","navigate","sketch","file","gallery","capture","locate"].includes(intent.kind)) return;
       // Resolve names against the original scope. Only write to those IDs if
       // the objects still exist at the same revision when dictation settles.
       const keys = intent.ownerKeys ?? intent.group?.keys ??
@@ -504,14 +496,14 @@ export function PresentationEditor({
           (isParameter(intent.kind) || ["color","font","style","text","icon"].includes(intent.kind))) {
         const object = findOwner(model.current,intent.key).object!;
         const latest = object.entries[object.index];
-        if (parts.length === 1) {
+        if (semantic.length === 1) {
           const waiting = panelRef.current;
           const previous = controlRevision(object,intent.kind);
           if (previous) action = {id:previous.id,at:previous.at};
           else if (waiting?.waiting && waiting.key === intent.key && waiting.kind === intent.kind &&
               !waiting.group && !waiting.ownerKeys) action = waiting.stamp;
           else if (intent.kind === "text" && object.index > 0 && !latest.batch &&
-              (correction.test(raw) || (!intent.explicitTarget && /^(?:改成|换成|改为|换为|设为)/.test(text))) &&
+              intent.correction &&
               revisionKinds(latest).includes("text")) {
             action = {id:latest.id,at:latest.at};
           }
@@ -519,14 +511,21 @@ export function PresentationEditor({
         action = stamps.get(intent.key) ?? action;
         stamps.set(intent.key,action);
       }
-      const command = {raw:text, fallback, intent, action};
-      const waits = (isParameter(intent.kind) && intent.parameter === undefined) || ["file","scan","capture","sketch"].includes(intent.kind) ||
+      const command = {raw, fallback, intent, action};
+      const waits = (isParameter(intent.kind) && intent.parameter === undefined) || ["file","scan","capture","gallery","sketch"].includes(intent.kind) ||
         (["color","font","icon"].includes(intent.kind) && !intent.value && !intent.stylePatch?.color && !intent.stylePatch?.fontFamily);
       (waits ? interactive : direct).push(command);
       fallback = intent.key ?? ownerKey(intent.pageId);
     }
     if (!direct.length && !interactive.length) return;
     message("user", raw);
+    if (!turn.background) {
+      // Keep one independently refinable object per target of this utterance.
+      const targets = new Map(direct.filter(({intent:i}) =>
+        i.key && !i.group && !i.ownerKeys && (isParameter(i.kind) || i.kind==="color" || i.kind==="font")
+      ).map(c => [c.intent.key,c]));
+      setTurnControls(targets.size > 1 ? [...targets.values()] : []);
+    }
     for (const command of direct) void editAction(command, turn);
     // With multiple unspecified properties there is no preferred first panel.
     // Start with the chips collapsed and let the user choose the order.
@@ -553,10 +552,6 @@ export function PresentationEditor({
     void editAction(command, {ticket: ++serial.current, versions:new Map()}, anchor);
   }
   async function editAction({raw, fallback, intent, action}: Command, turn: Turn, historyAnchor?: HTMLButtonElement) {
-    if (unfinishedInstruction(raw)) {
-      setStatus("等待补充具体改法");
-      return;
-    }
     if (intent.kind === "add-page" || intent.kind === "scan") {
       if (!intent.explicitPage && model.current.currentPageId !== findOwner(model.current, fallback).page?.id) {
         message("assistant", "已切换页面，请在目标页重新发起操作。");
@@ -664,7 +659,7 @@ export function PresentationEditor({
       }
       const keys=intent.ownerKeys ?? [key];
       const versions=Object.fromEntries(keys.map(k=>[k,findOwner(model.current,k).object!.version]));
-      if (!await processing(turn, key, keys, action, intent.ownerKeys ? "全部主标题" : undefined)) return;
+      if (!await processing(turn, key, keys, action, intent.ownerKeys ? (object.type==="background" ? "全部背景" : "全部主标题") : undefined)) return;
       const before=model.current;
       for (const k of keys) versions[k] = turn.versions.get(k) ?? versions[k];
       if(keys.some(k=>findOwner(before,k).object?.version!==versions[k])) return;
@@ -673,7 +668,7 @@ export function PresentationEditor({
       if(next!==before){
         mutate(()=>next);
         for (const k of keys) turn.versions.set(k, findOwner(next,k).object!.version);
-        message("assistant",intent.ownerKeys ? `已统一 ${keys.length} 页主标题的${values.color && values.fontFamily ? "颜色和字体" : values.color ? "颜色" : "字体"}。` : `已更新${object.label}的${values.color ? "颜色和字体" : "字体"}。`);
+        message("assistant",intent.ownerKeys ? `已统一 ${keys.length} 页${object.type==="background" ? "背景" : "主标题"}的${values.color && values.fontFamily ? "颜色和字体" : values.color ? "颜色" : "字体"}。` : `已更新${object.label}的${values.color ? "颜色和字体" : "字体"}。`);
       }
       if(!groupRef.current && selection.current===key && model.current.currentPageId===intent.pageId && !panelRef.current?.waiting){
         setStatus("");
@@ -681,16 +676,16 @@ export function PresentationEditor({
       }
       return;
     }
-    if (["capture", "file", "sketch"].includes(intent.kind)) {
+    if (["capture", "gallery", "file", "sketch"].includes(intent.kind)) {
       if (!activate) {
         setStatus("请回到原页面确认材料");
         return;
       }
-      showPanel(key, intent.kind as Panel["kind"], raw, {targets:intent.targets, stamp:action, historyAnchor, marker:turn.marker});
+      showPanel(key, intent.kind as Panel["kind"], raw, {targets:intent.targets, includeDescriptions:intent.includeDescriptions, open:intent.openSketch, stamp:action, historyAnchor, marker:turn.marker});
       message(
         "assistant",
-        intent.kind === "capture"
-          ? "请截取要替换的产品图，采用后更新当前页。"
+        intent.kind === "gallery" ? "请从图库选择已有的参考图。" : intent.kind === "capture"
+          ? object.component==="button" ? "请录下参考动效。" : object.role==="background" ? "请截取参考页面。" : "请截取要替换的产品图，采用后更新当前页。"
           : intent.kind === "file"
             ? "请选择并确认参考文件。"
             : "请画出新的布局，确认后调整本页对象。",
@@ -758,9 +753,21 @@ export function PresentationEditor({
     const Engine = typeof __WORKBUDDY_OFFLINE__ !== "undefined" && __WORKBUDDY_OFFLINE__
       ? browser.SpeechRecognition ?? browser.webkitSpeechRecognition : undefined;
     let activated = false;
+    let prefix = "";
+    let voiceSnapshot: LiveDeck;
     function activateVoiceTarget(key: string) {
       activated = true;
       draftRevision.current++;
+      // A breath locks the pointer, not the revision. A preceding edit can
+      // finish before the first word arrives. Freeze content once per utterance.
+      draftOwner.current = key;
+      const pending = continuation.current;
+      continuation.current = undefined;
+      const resume = pending && pending.key===key && wordsRef.current===pending.text &&
+        pending.snapshot.currentPageId===model.current.currentPageId ? pending : undefined;
+      prefix = resume?.text ?? "";
+      draftTargets.current.set(key, resume?.snapshot ?? (key.startsWith(model.current.currentPageId + "/")
+        ? model.current : voiceSnapshot));
       setPreviewKeys(undefined);
       if (key.split("/")[1] && key.startsWith(model.current.currentPageId + "/"))
         select(boundGroup.current?.keys[0] ?? key, boundGroup.current);
@@ -770,12 +777,14 @@ export function PresentationEditor({
         mode: (m) => {
           modeRef.current = m;
           setMode(m);
-          if (m === "off") setSpeech(undefined);
+          if (m !== "off") prefix = "";
+          if (m === "off") {
+            continuation.current = undefined;
+            setSpeech(undefined);
+          }
         },
         phase: setPhase,
-        // Live has no final-turn event. Allow for a delayed trailing fragment
-        // when the transcript has not yet reached sentence punctuation.
-        pauseMs: Engine ? undefined : (text) => /[。！？.!?]\s*$/.test(text) ? 800 : 1650,
+        pauseMs: Engine ? undefined : livePauseMs,
         error: setStatus,
         target: () => handlers.current.target(),
         bind: (key) => {
@@ -786,16 +795,17 @@ export function PresentationEditor({
           boundGroup.current = key && groupRef.current?.keys.includes(key) ? groupRef.current : undefined;
           pointed.current = !!key && hovered.current === key;
           speechSpot.current = pointed.current ? pointerSpot.current : undefined;
-          draftOwner.current = key ?? ownerKey(model.current.currentPageId);
-          draftTargets.current.set(draftOwner.current, model.current);
+          voiceSnapshot = model.current;
           // Holding Space is an explicit selection even before the first word.
           if (modeRef.current === "push-to-talk" && key) activateVoiceTarget(key);
         },
         text: (text) => {
-          if (!alive.current) return;
+          // A cancelled, already submitted turn has no ASR tail. Preserve
+          // any draft restored by the model while waiting for clarification.
+          if (!alive.current || (modeRef.current === "off" && !text)) return;
           const key = bound.current;
           if (!activated && text.trim() && key) activateVoiceTarget(key);
-          draft(text, key ?? draftOwner.current);
+          draft(prefix+text, key ?? draftOwner.current);
         },
         speaking: (active, key) => {
           if (!alive.current) return;
@@ -803,7 +813,8 @@ export function PresentationEditor({
           if (!active) bound.current = undefined;
         },
         commit: (text, key) => {
-          void handlers.current.edit(text, key, boundGroup.current ?? null, draftTargets.current.get(key ?? draftOwner.current), true);
+          void handlers.current.edit(prefix+text, key, boundGroup.current ?? null, draftTargets.current.get(key ?? draftOwner.current), true);
+          prefix = "";
           speechSpot.current=undefined;
           bound.current = undefined;
         },
@@ -861,7 +872,7 @@ export function PresentationEditor({
   );
   function submit() {
     const text = wordsRef.current;
-    if (!text.trim() || unfinishedInstruction(text)) {
+    if (!text.trim()) {
       setStatus("等待补充具体改法");
       return;
     }
@@ -875,16 +886,7 @@ export function PresentationEditor({
     const snapshot = panel,
       { page } = findOwner(model.current, snapshot.key);
     if (!page) return;
-    if (model.current.source!=="generated" && isRowSample(page)) {
-      if (page.objects.some(o=>o.version!==snapshot.versions[o.id])) return setStatus("本页已更新，请重新开启画笔");
-      if (!threeColumnSketch(strokes)) return setStatus("还没识别出三列，请补画三个并排的图框");
-      mutate(d=>arrangeColumns(d,page,snapshot.prompt,snapshot.stamp));
-      dismiss();
-      select(undefined);
-      setStatus("");
-      message("assistant","已将三组文字按列排好。点击图片占位框可一起选择三张图。");
-      return;
-    }
+    const columnSample = model.current.source!=="generated" && isRowSample(page);
     const controller = new AbortController();
     layoutJob.current = controller;
     setGenerating(true);
@@ -897,6 +899,7 @@ export function PresentationEditor({
         body: JSON.stringify({
           prompt: snapshot.prompt,
           strokes,
+          columnSample,
           objects: page.objects
             .filter((o) => o.type !== "background" && o.id !== "notes" && !slideValue(o).hidden)
             .map((o) => ({
@@ -918,6 +921,16 @@ export function PresentationEditor({
         )
       )
         throw Error("本页已更新，请重新画出布局");
+      if (columnSample) {
+        if (data.layout !== "columns") throw Error("还没识别出三列，请补画三个并排的图框");
+        if (panelRef.current !== snapshot || model.current.currentPageId!==page.id) return;
+        mutate(d=>arrangeColumns(d,findOwner(d,snapshot.key).page!,snapshot.prompt,snapshot.stamp));
+        dismiss();
+        select(undefined);
+        setStatus("");
+        message("assistant","已将三组文字按列排好。点击图片占位框可一起选择三张图。");
+        return;
+      }
       mutate((d) => groupSlideChanges(d,
         Object.entries(data.boxes).reduce(
           (n, [id, box]) =>
@@ -951,12 +964,13 @@ export function PresentationEditor({
   for (const command of queued) {
     const {key,kind} = command.intent;
     if (key) waiting.push({...command.action,key,keys:command.intent.group?.keys ?? [key],
-      status:kind==="scan"?"等待扫描":kind==="capture"?"等待截图":kind==="file"?"等待文件":"等待设置",
+      status:kind==="gallery"?"等待选图":kind==="scan"?"等待扫描":kind==="capture"?"等待截图":kind==="file"?"等待文件":"等待设置",
       resume:panel?.waiting ? undefined : anchor=>resume(command,anchor)});
   }
   if (panel?.waiting) {
     const status = isParameter(panel.kind) ? "等待调整" + parameterName(panel.kind) : {
-      capture: readingMaterial ? "正在识别" : "等待截图",
+      gallery: "等待选图",
+      capture: readingMaterial ? "正在识别" : panelObject?.component==="button" ? "等待录屏" : "等待截图",
       scan: readingMaterial ? "正在识别" : "等待扫描",
       file: readingMaterial ? "正在读取" : "等待文件",
       pictures: "等待配图",
@@ -965,7 +979,7 @@ export function PresentationEditor({
     }[panel.kind];
     waiting.push({ ...panel.stamp, key:panel.key, status, busy: readingMaterial || generating,
       keys: panel.group?.keys ?? panel.ownerKeys ?? panel.targets?.map(id => ownerKey(page.id,id)) ?? [panel.key],
-      label: panel.group ? panel.group.label : panel.ownerKeys ? "全部主标题" : panel.kind === "file" ? "卖点" : panel.kind === "sketch" ? "页面布局" : undefined });
+      label: panel.group ? panel.group.label : panel.ownerKeys ? (panelObject?.type==="background" ? "全部背景" : "全部主标题") : panel.kind === "file" ? "卖点" : panel.kind === "sketch" ? "页面布局" : undefined });
   }
   // History hover is a read-only view. Keep the editing page, draft and
   // widget alive until the user actually opens a recorded adjustment.
@@ -974,20 +988,19 @@ export function PresentationEditor({
   const otherPage = canvasPage.id !== page.id;
   const canvasIndex = deck.pages.indexOf(canvasPage);
   const preview = previewKeys?.filter(k => k.startsWith(ownerKey(canvasPage.id))).map(k => k.split("/")[1]);
-  // Resolve the visible phrase independently from the submitted draft. An
-  // interim revision can change the preview, never the bound pointer or slide.
-  const spoken = speech && words.trim() ? resolveSlideIntent(words, draftTargets.current.get(speech.key) ?? deck, speech.key, boundGroup.current) : undefined;
-  const speechKey = speech && (spoken?.key ?? (spoken?.explicitPage || spoken?.explicitTarget ? undefined : speech.key));
-  const speakingOwner = speechKey ? findOwner(deck, speechKey) : undefined;
-  const spokenObject = speakingOwner?.page?.id === page.id ? speakingOwner.object : undefined;
-  const speechGroup = spoken?.group ?? (!spoken && speech ? boundGroup.current : undefined);
-  const speechIds = speechGroup?.keys.filter(k => k.startsWith(page.id+"/")).map(k => k.split("/")[1]);
-  const mention = spoken?.groupMention ?? (spokenObject && spoken?.explicitTarget ? slideTargetMention(words, page, spokenObject) : undefined);
+  // A verbatim label match is presentation-only. Never send it as a target hint.
+  const match = speech && words.trim() && speech.key.startsWith(page.id+"/")
+    ? slideTargets(page).items.map(({value})=>({object:value,label:slideTargetName(page,value)}))
+        .filter(t=>words.includes(t.label)).sort((a,b)=>b.label.length-a.label.length)[0]
+    : undefined;
+  const speakingOwner = speech ? findOwner(deck,speech.key) : undefined;
+  const spokenObject = match?.object ?? (speakingOwner?.page?.id===page.id ? speakingOwner.object : undefined);
+  const speechGroup = speech && !match ? boundGroup.current : undefined;
+  const speechIds = speechGroup?.keys.filter(k=>k.startsWith(page.id+"/")).map(k=>k.split("/")[1]);
+  const mention = match?.label;
   const prefix = spokenObject && !mention && !slideValue(spokenObject).hidden
     ? speechGroup?.label ?? slideTargetName(page, spokenObject, language === "en") : undefined;
-  const hasAction = spoken && spoken.kind !== "locate" && (
-    spoken.kind !== "wait" || unfinishedInstruction(words) || (!!spoken.key && /改|换|调|设为|删除/.test(words))
-  );
+  const hasAction = words.trim() && (!mention || !words.trim().endsWith(mention));
   const activeIds = waiting.filter(step => step.busy)
     .flatMap(step => step.keys).filter(key => key.startsWith(page.id + "/")).map(key => key.split("/")[1]);
   if (spokenObject && (speech?.pointed || hasAction)) activeIds.push(...(speechIds ?? [spokenObject.id]));
@@ -997,7 +1010,7 @@ export function PresentationEditor({
   }, [speech, words]);
   function locate(step: Step) {
     const batch = step.entry.batch;
-    const keys = batch && !batch.action ? titleOwners(model.current) : undefined;
+    const keys = batch && !batch.action ? (step.object.type==="background" ? backgroundOwners : titleOwners)(model.current) : undefined;
     const key = keys?.find(k => k.startsWith(model.current.currentPageId + "/")) ?? step.key;
     navigate(findOwner(model.current,key).page!.id);
     const group = batch?.action === "selection" ? describeSelection(model.current,batch.targets ?? batch.keys) : undefined;
@@ -1034,7 +1047,7 @@ export function PresentationEditor({
     }
     if (panel && (panel.group?.keys ?? panel.ownerKeys ?? [panel.key]).some(k => keys.includes(k))) dismiss();
     message("assistant", (step.undo ? "已撤销" : "已重做") +
-      (step.entry.batch && !step.entry.batch.action ? "整组主标题" : "第 " + (step.pageIndex + 1) + " 页的" + stepLabel(step)) + "修改。");
+      (step.entry.batch && !step.entry.batch.action ? (step.object.type==="background" ? "整组背景" : "整组主标题") : "第 " + (step.pageIndex + 1) + " 页的" + stepLabel(step)) + "修改。");
   }
   const shownPanel = panel && panelObject && (!panel.historyAnchor || panel.open) && panel.key.startsWith(page.id + "/");
   const drawing = shownPanel && panel.kind==="sketch" && panel.open;
@@ -1193,7 +1206,7 @@ export function PresentationEditor({
             onMicStart={stopLive}
             onSend={text => {
               chatDraft("");
-              edit(text);
+              void edit(text,activeOwner(),groupRef.current,model.current,false,true);
             }}
           />
         </aside>
@@ -1279,6 +1292,25 @@ export function PresentationEditor({
                 dark={page.theme==="dark-product"} strokes={strokes} busy={generating}
                 onChange={ink=>{setStatus("");setStrokes(ink)}} onDone={()=>void layout()} onClose={dismiss}/>}
             </div>
+            {shownPanel && !panel.open && !otherPage && !panel.historyAnchor &&
+              turnControls.some(c => c.action.id === panel.stamp.id) &&
+              turnControls.map(({intent,action,raw}) => {
+                const {key,kind} = intent;
+                if (!key || key === panel.key || intent.pageId !== page.id ||
+                    !(isParameter(kind) || kind==="color" || kind==="font")) return null;
+                const target = findOwner(deck,key).object;
+                if (!target || controlRevision(target,kind)?.id !== action.id) return null;
+                const value = slideValue(target);
+                return <ObjectWidget key={action.id} paper={paper} target={target.id} fitPanel
+                  kind={kind} open={false}
+                  label={isParameter(kind) ? parameterName(kind)+" "+parameterLabel(kind,currentParameter(target,kind))
+                    : kind==="color" ? colorLabel(value.color) : fontLabel(value.fontFamily)}
+                  value={kind==="color" ? value.color : kind==="font" ? value.fontFamily : undefined}
+                  onToggle={() => {
+                    select(key);
+                    showPanel(key,kind,raw,{stamp:action,open:true});
+                  }}/>;
+              })}
             {shownPanel && !drawing && (
               <ObjectWidget
                 hidden={otherPage}
@@ -1289,7 +1321,7 @@ export function PresentationEditor({
                 centered={!panel.historyAnchor && panel.kind === "scan"}
                 triggerMode={panel.kind==="pictures" ? "none" : "chip"}
                 width={panel.kind==="pictures" ? widgetWidths.photo : parameterKind ? widgetWidths[parameterKind] : panel.kind === "scan" ? 280 :
-                  page.theme==="generated" && !panel.open && !panel.ownerKeys ? 160 : undefined}
+                  page.theme==="generated" && !panel.open && !panel.ownerKeys && !window.matchMedia("(any-pointer: fine)").matches ? 160 : undefined}
                 paper={paper}
                 target={panelObject.id}
                 groupTargets={panel.group?.keys}
@@ -1299,8 +1331,8 @@ export function PresentationEditor({
                   panel.kind === "scan" ? "扫描手绘流程" : panel.kind === "color"
                     ? colorLabel(slideValue(panelObject).color)
                     : panel.kind === "font" ? fontLabel(slideValue(panelObject).fontFamily)
-                    : panel.kind === "capture"
-                      ? "截取产品图"
+                    : panel.kind === "gallery" ? "图库" : panel.kind === "capture"
+                      ? panelObject.component==="button" ? "录屏参考" : panelObject.role==="background" ? "截图参考" : "截取产品图"
                       : panel.kind === "file"
                         ? "参考本地文件"
                         : panel.kind === "sketch"
@@ -1311,7 +1343,7 @@ export function PresentationEditor({
                   parameterKind ? parameterKind : panel.kind === "scan" ? "scanner" : panel.kind === "color"
                     ? "color"
                     : panel.kind === "font" ? "font"
-                    : panel.kind === "capture"
+                    : panel.kind === "gallery" ? "photo" : panel.kind === "capture"
                       ? "capture"
                       : panel.kind === "sketch"
                         ? "sketch"
@@ -1333,8 +1365,10 @@ export function PresentationEditor({
                   setFont(slideValue(panelObject).fontFamily ? [slideValue(panelObject).fontFamily!] : []);
                 }}
                 actions={panel.kind==="pictures" ? undefined : panel.ownerKeys && (panel.kind==="color" || panel.kind==="font") ? <>
-                  <span className="ld-batch-scope">全部 {panel.ownerKeys.length} 页主标题</span>
-                  {chip(panel.key+"-alternate",panel.kind==="font" ? colorLabel(slideValue(panelObject).color) : fontLabel(slideValue(panelObject).fontFamily),
+                  <span className="ld-batch-scope" title={panelObject.type==="background"?"全部页面背景":undefined}>
+                    {panelObject.type==="background" ? `${panel.ownerKeys.length} 页` : `全部 ${panel.ownerKeys.length} 页主标题`}
+                  </span>
+                  {panelObject.type!=="background" && chip(panel.key+"-alternate",panel.kind==="font" ? colorLabel(slideValue(panelObject).color) : fontLabel(slideValue(panelObject).fontFamily),
                     panel.kind==="font" ? "color":"font",panel.kind==="font" ? slideValue(panelObject).color : slideValue(panelObject).fontFamily,
                     false,()=>showPanel(panel.key,panel.kind==="font"?"color":"font",panel.prompt,{ownerKeys:panel.ownerKeys, sourceStep:panel.sourceStep ?? panel.stamp.id}))}
                 </> : otherActions(panel,panelObject)}
@@ -1344,7 +1378,7 @@ export function PresentationEditor({
                     onChange={setParameterDraft} onDone={adoptParameter} onClose={closeParameter}/>
                 ) : panel.kind === "color" ? (
                   <AuxiliaryPanel
-                    title={(panel.ownerKeys ? "所有页主标题" : panel.group?.label ?? panelObject.label) + "颜色"}
+                    title={(panel.ownerKeys ? (panelObject.type==="background"?"所有页背景":"所有页主标题") : panel.group?.label ?? panelObject.label) + "颜色"}
                     onClose={() => setPanel({ ...panel, waiting: false, open: false })}
                   >
                     <ColorWidget
@@ -1383,6 +1417,16 @@ export function PresentationEditor({
                     else if (findOwner(model.current, panel.key).object?.version !== panel.versions[panelObject.id])
                       setStatus("流程图已更改，请重新扫描。");
                   }} />
+                ) : (panel.kind === "capture" || panel.kind==="gallery") && page.prototype?.platform==="mini" && (panelObject.role==="background" || panelObject.component==="button") ? (
+                  <MiniReference gallery={panel.kind==="gallery"} canvas={paper.current} menuSample={page.objects.some(o=>o.id==="product" && slideValue(o).src==="./assets/xiaoyi-work/hotpot.svg")}
+                    language={language} motion={panelObject.component==="button"} owner={panel.key}
+                    onCancel={dismiss} onAdopt={delta=>{
+                      if (!alive.current || panelRef.current!==panel || page.id!==model.current.currentPageId) return;
+                      if (patch(panel.key,delta,panel.prompt,"reference",panel.versions[panelObject.id],panel.stamp)) {
+                        dismiss();select(undefined);setStatus("");
+                        message("assistant",delta.pulse?"已把录屏中的跳动节奏应用到按钮。":"已根据截图调整卡片和强调色。");
+                      } else setStatus("本页未更改，请重新选择参考。");
+                    }}/>
                 ) : panel.kind === "capture" ? (
                   <ProductCapture
                     onReading={setReadingMaterial}

@@ -1,3 +1,4 @@
+import { splitSlideActions, resolveSlideIntent, slideTargetMention } from "../../tests/fixtures/legacy-edit-fixture";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLiveDeck, upgradeLiveDeck } from "../../apps/web/src/presentation/seed";
@@ -13,9 +14,7 @@ import {
   changeSlideObject,
   deckSteps,
   findOwner,
-  resolveSlideIntent,
   slideValue,
-  splitSlideActions,
   undoSlideObject,
 } from "./live-deck";
 
